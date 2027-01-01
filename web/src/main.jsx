@@ -51,7 +51,7 @@ function App() {
   const [stats, setStats] = useState(null)
   const [vocabulary, setVocabulary] = useState([])
   const [dark, setDark, palette, setPalette] = useDarkMode()
-  const [appSettings, setAppSettings] = useState({ language: 'en', readerChrome: 'click', readerToc: true })
+  const [appSettings, setAppSettings] = useState({ language: 'en', readerChrome: 'click', readerToc: true, readerTocSide: 'left' })
 
   const navigate = useCallback((nextView, nextArticleId = null, replace = false) => {
     const id = nextView === 'reader' ? nextArticleId : null
@@ -77,6 +77,7 @@ function App() {
       language: res.settings.language === 'zh' ? 'zh' : 'en',
       readerChrome: res.settings.readerChrome === 'move' ? 'move' : 'click',
       readerToc: res.settings.readerToc !== false,
+      readerTocSide: res.settings.readerTocSide === 'right' ? 'right' : 'left',
     })).catch(console.error)
   }, [])
 
@@ -98,6 +99,7 @@ function App() {
         language: res.settings.language === 'zh' ? 'zh' : 'en',
         readerChrome: res.settings.readerChrome === 'move' ? 'move' : 'click',
         readerToc: res.settings.readerToc !== false,
+      readerTocSide: res.settings.readerTocSide === 'right' ? 'right' : 'left',
       })
     } catch (e) { console.error(e) }
   }, [appSettings])
@@ -117,7 +119,7 @@ function App() {
   ]
 
   const content = view === 'reader'
-    ? <Reader id={articleId} dark={dark} readerChrome={appSettings.readerChrome} readerToc={appSettings.readerToc} onBack={() => { navigate('library'); refresh() }} refresh={refresh} />
+    ? <Reader id={articleId} dark={dark} readerChrome={appSettings.readerChrome} readerToc={appSettings.readerToc} readerTocSide={appSettings.readerTocSide} updateAppSettings={updateAppSettings} onBack={() => { navigate('library'); refresh() }} refresh={refresh} />
     : <div className="app-shell">
       <div className="ambient" aria-hidden="true" />
       <header className="app-chrome">
@@ -336,6 +338,10 @@ function SettingsView({ dark, setDark, palette, setPalette, appSettings, updateA
             <span>{t('articleToc')}</span>
             <Switch checked={appSettings.readerToc} onCheckedChange={readerToc => updateAppSettings({ readerToc })} aria-label={t('articleToc')} />
           </div>
+          <div className="setting-row">
+            <span>{t('tocSide')}</span>
+            <SegmentedControl value={appSettings.readerTocSide} onValueChange={readerTocSide => updateAppSettings({ readerTocSide })} items={[{ value: 'left', label: t('leftSide') }, { value: 'right', label: t('rightSide') }]} />
+          </div>
         </div>
       </section>
       <form className="settings-section" onSubmit={save}>
@@ -362,7 +368,10 @@ function SettingsView({ dark, setDark, palette, setPalette, appSettings, updateA
   "mcpServers": {
     "longform": {
       "type": "http",
-      "url": "${mcpUrl}"
+      "url": "${mcpUrl}",
+      "headers": {
+        "Authorization": "Bearer <login password>"
+      }
     }
   }
 }`}</pre>
@@ -372,11 +381,12 @@ function SettingsView({ dark, setDark, palette, setPalette, appSettings, updateA
   </section>
 }
 
-function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
+function Reader({ id, onBack, refresh, dark, readerChrome, readerToc, readerTocSide, updateAppSettings }) {
   const { t } = useI18n()
   const [article, setArticle] = useState(null)
   const [progress, setProgress] = useState(0)
   const [panelOpen, setPanelOpen] = useState(false)
+  const [activeAnchor, setActiveAnchor] = useState('')
   const [prefs, setPrefs] = useState(() => ({
     theme: 'auto', size: 19, width: 700, leading: 1.82, showProgress: false,
     ...JSON.parse(localStorage.getItem('reader-prefs-v2') || '{}')
@@ -387,6 +397,25 @@ function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
   const progressReady = useRef(false)
   const saveTimer = useRef(null)
   const cancelRestoreRef = useRef(null)
+  const tocEntries = useMemo(() => !article ? [] : article.blocks.flatMap((block, index) => block.type === 'heading' && block.text ? [{
+    anchor: block.anchor || `section-${index}`,
+    text: plainText(block.text),
+    level: Math.min(4, Math.max(1, block.level || 2)),
+    index,
+  }] : []), [article])
+  const updateActiveToc = useCallback(() => {
+    const el = scrollRef.current
+    if (!el || tocEntries.length === 0) return
+    const activationLine = el.getBoundingClientRect().top + 110
+    let current = tocEntries[0].anchor
+    for (const entry of tocEntries) {
+      const node = document.getElementById(entry.anchor)
+      if (!node) continue
+      if (node.getBoundingClientRect().top <= activationLine) current = entry.anchor
+      else break
+    }
+    setActiveAnchor(previous => previous === current ? previous : current)
+  }, [tocEntries])
   const hideChromeTimer = useRef(null)
   const [chromeVisible, setChromeVisible] = useState(true)
 
@@ -424,6 +453,11 @@ function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
     }).catch(console.error)
   }, [id])
   useEffect(() => { localStorage.setItem('reader-prefs-v2', JSON.stringify(prefs)) }, [prefs])
+  useEffect(() => {
+    updateActiveToc()
+    const timer = setTimeout(updateActiveToc, 650)
+    return () => clearTimeout(timer)
+  }, [updateActiveToc])
   useEffect(() => {
     if (!article || !scrollRef.current) return
     const el = scrollRef.current
@@ -494,6 +528,7 @@ function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
       progressRef.current = next
       setProgress(next)
     }
+    updateActiveToc()
   }
 
   async function markFinished() {
@@ -507,14 +542,9 @@ function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
   }
 
   if (!article) return <div className="reader-loading">{t('readerLoading')}</div>
-  const tocEntries = article.blocks.flatMap((block, index) => block.type === 'heading' && block.text ? [{
-    anchor: block.anchor || `section-${index}`,
-    text: plainText(block.text),
-    level: Math.min(4, Math.max(1, block.level || 2)),
-    index,
-  }] : [])
   const jumpToHeading = anchor => {
     cancelRestoreRef.current?.()
+    setActiveAnchor(anchor)
     document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
   const readerTheme = prefs.theme === 'auto' ? (dark ? 'ink' : 'paper') : prefs.theme
@@ -538,16 +568,17 @@ function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
       <label>{t('width')} <b>{prefs.width}</b><Slider min={620} max={820} step={10} value={prefs.width} onValueChange={width => setPrefs({ ...prefs, width })} /></label>
       <label>{t('leading')} <b>{prefs.leading.toFixed(2)}</b><Slider min={1.55} max={2.05} step={0.01} value={prefs.leading} onValueChange={leading => setPrefs({ ...prefs, leading })} /></label>
       <div className="reader-switch-row"><span>{t('progressDisplay')}</span><Switch checked={prefs.showProgress} onCheckedChange={showProgress => setPrefs({ ...prefs, showProgress })} aria-label={t('showReadingProgress')} /></div>
+      <div className="reader-switch-row"><span>{t('articleToc')}</span><Switch checked={readerToc} onCheckedChange={readerToc => updateAppSettings({ readerToc })} aria-label={t('articleToc')} /></div>
       <details className="danger-zone">
         <summary>{t('dangerZone')}</summary>
         <p>{t('deleteWarning')}</p>
         <Button size="sm" icon={<Trash2 size={14} />} destructive onClick={remove}>{t('deleteArticle')}</Button>
       </details>
     </Glass>}
-    {readerToc && tocEntries.length > 1 && <Glass className="reader-toc" aria-label={t('tableOfContents')}>
+    {readerToc && tocEntries.length > 1 && <aside className={`reader-toc toc-${readerTocSide}`} aria-label={t('tableOfContents')}>
       <span>{t('tableOfContents')}</span>
-      <div>{tocEntries.map(entry => <button key={`${entry.anchor}-${entry.index}`} className={`toc-level-${entry.level}`} onClick={() => jumpToHeading(entry.anchor)}>{entry.text}</button>)}</div>
-    </Glass>}
+      <div>{tocEntries.map(entry => <button key={`${entry.anchor}-${entry.index}`} className={`toc-level-${entry.level} ${entry.anchor === activeAnchor ? 'is-active' : ''}`} onClick={() => jumpToHeading(entry.anchor)}>{entry.text}</button>)}</div>
+    </aside>}
     <div className="reader-scroll" ref={scrollRef} onScroll={onScroll}>
       <article className="reader-content">
         <SelectionHelper article={article} refresh={refresh}>

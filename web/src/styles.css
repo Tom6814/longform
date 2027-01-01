@@ -680,30 +680,28 @@ button { border: 0; background: none; }
 .reader-toc {
   position: absolute;
   z-index: 24;
-  top: 82px;
-  left: max(14px, calc((100% - var(--reader-width)) / 2 - 214px));
-  width: 190px;
-  max-height: calc(100% - 132px);
+  top: 86px;
+  left: clamp(18px, 3.2vw, 48px);
+  width: 204px;
+  max-height: calc(100vh - 128px);
   overflow: hidden;
-  padding: 13px 10px 11px;
-  border-radius: 18px;
+  padding: 0 4px;
   color: #17211e;
-  --lg-blur: 22px;
   --lg-foreground: #17211e;
-  --lg-muted: rgb(23 33 30 / 0.55);
-  --lg-glass: rgb(239 247 243 / 0.76);
-  --lg-edge: rgb(23 33 30 / 0.1);
+  --lg-muted: rgb(23 33 30 / 0.48);
+}
+.reader-toc.toc-right {
+  left: auto;
+  right: clamp(18px, 3.2vw, 48px);
 }
 .reader-shell.ink .reader-toc {
   color: #edf4f1;
   --lg-foreground: #edf4f1;
-  --lg-muted: rgb(237 244 241 / 0.54);
-  --lg-glass: rgb(18 28 34 / 0.76);
-  --lg-edge: rgb(237 244 241 / 0.12);
+  --lg-muted: rgb(237 244 241 / 0.46);
 }
 .reader-toc > span {
   display: block;
-  margin: 0 4px 8px;
+  margin: 0 8px 9px;
   color: var(--lg-muted);
   font-size: 10px;
   font-weight: 700;
@@ -711,23 +709,34 @@ button { border: 0; background: none; }
   text-transform: uppercase;
 }
 .reader-toc > div {
-  max-height: calc(100vh - 180px);
+  max-height: calc(100vh - 174px);
   overflow-y: auto;
-  scrollbar-width: thin;
+  padding: 1px 2px 16px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.reader-toc > div::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
 }
 .reader-toc button {
   width: 100%;
   display: block;
-  padding: 6px 8px;
-  border-radius: 10px;
-  color: color-mix(in srgb, var(--lg-foreground) 72%, transparent);
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: color-mix(in srgb, var(--lg-foreground) 66%, transparent);
   font-size: 12px;
   line-height: 1.35;
   text-align: left;
   cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
 }
-.reader-toc button:hover {
-  background: color-mix(in srgb, var(--lg-foreground) 7%, transparent);
+.reader-toc button:hover,
+.reader-toc button.is-active {
+  background: color-mix(in srgb, var(--lg-foreground) 8%, transparent);
   color: var(--lg-foreground);
 }
 .reader-toc .toc-level-3 { padding-left: 18px; font-size: 11.5px; }

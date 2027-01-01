@@ -12,6 +12,7 @@ export interface AISettings {
   language: string;
   readerChrome: string;
   readerToc: boolean;
+  readerTocSide: string;
 }
 
 export interface AISettingsInput {
@@ -24,6 +25,7 @@ export interface AppSettings {
   language: string;
   readerChrome: string;
   readerToc: boolean;
+  readerTocSide: string;
 }
 
 export interface Article {
