@@ -236,7 +236,7 @@ func CleanBlocks(in []store.Block) []store.Block {
 			continue
 		}
 		switch b.Type {
-		case "heading", "paragraph", "quote", "code":
+		case "heading", "paragraph", "quote", "code", "math":
 			if b.Text != "" {
 				if b.Type == "heading" && (b.Level < 1 || b.Level > 4) {
 					b.Level = 2

@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import katex from 'katex'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft, BookOpen, Bookmark, Check, Gauge, LibraryBig, Moon, NotebookPen, Plus, Search, Settings, SunMedium, Trash2, Type, X } from 'lucide-react'
 import { Button, Glass, Input, SegmentedControl, Slider, Switch, TabBar } from 'glisse'
 import 'glisse/styles.css'
+import 'katex/dist/katex.min.css'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/newsreader'
 import { fmtDate, pct, words } from './api.js'
@@ -598,8 +600,15 @@ function plainText(text) {
   return (text || '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').trim()
 }
 
-function inlineText(text) {
-  const out = []
+function mathHtml(tex, displayMode = false) {
+  try {
+    return { __html: katex.renderToString(tex, { displayMode, throwOnError: false, strict: 'ignore' }) }
+  } catch {
+    return { __html: tex }
+  }
+}
+
+function pushLinks(out, text, keyPrefix) {
   const re = /\[([^\]]+)\]\(([^)]+)\)/g
   let last = 0
   let match
@@ -608,11 +617,31 @@ function inlineText(text) {
     if (match.index > last) out.push((text || '').slice(last, match.index))
     const [, label, href] = match
     const internal = href.startsWith('#')
-    out.push(<a key={key++} href={href} target={internal ? undefined : '_blank'} rel={internal ? undefined : 'noreferrer'}>{label}</a>)
+    out.push(<a key={`${keyPrefix}-l${key++}`} href={href} target={internal ? undefined : '_blank'} rel={internal ? undefined : 'noreferrer'}>{label}</a>)
     last = match.index + match[0].length
   }
   if (last < (text || '').length) out.push((text || '').slice(last))
+}
+
+function inlineText(text) {
+  const out = []
+  const source = text || ''
+  const mathRe = /\$([^$\n]+)\$/g
+  let last = 0
+  let match
+  let key = 0
+  while ((match = mathRe.exec(source)) !== null) {
+    if (match.index > last) pushLinks(out, source.slice(last, match.index), `t${key}`)
+    out.push(<span key={`m${key++}`} className="math-inline" dangerouslySetInnerHTML={mathHtml(match[1])} />)
+    last = match.index + match[0].length
+  }
+  if (last < source.length) pushLinks(out, source.slice(last), `t${key}`)
   return out.length ? out : text
+}
+
+function MathBlock({ text }) {
+  const lines = (text || '').split('\n').map(x => x.trim()).filter(Boolean)
+  return <div className="math-block">{lines.map((line, i) => <div key={i} dangerouslySetInnerHTML={mathHtml(line, true)} />)}</div>
 }
 
 function Block({ block, index }) {
@@ -631,6 +660,7 @@ function Block({ block, index }) {
     case 'interactive':
     case 'timeline':
     case 'chart': return <InteractiveBlock block={block} />
+    case 'math': return <MathBlock text={block.text} />
     case 'code': return <pre><code>{block.text}</code></pre>
     case 'divider': return <hr/>
     default: return <p id={block.anchor || undefined}>{inlineText(block.text)}</p>
