@@ -8,10 +8,11 @@ The app is MCP-first. The interface stores articles, reading progress, and a Wor
 
 - MyGo desktop shell with typed Go and TypeScript IPC
 - Browser fallback that uses the same React interface through HTTP APIs
-- Article library with unread, reading, finished, and archived states
-- Import queue for URLs that wait for an external MCP agent
+- Quiet article library with unread, reading, finished, and archived states
+- Gray-blue and night-blue dark modes with a bottom Liquid Glass navigation bar
+- Import queue for URLs created or claimed by external MCP agents
 - MCP tools for static fetching, browser rendering, article writes, and import completion
-- Reading view with paper and ink themes, font size, width, and line spacing controls
+- Reading view with automatic light and dark themes, paper and ink overrides, font size, width, and line spacing controls
 - Scroll progress sync and reading time tracking
 - Selection translation through an OpenAI-compatible chat API
 - Words Book for words, phrases, and sentences with source context
@@ -94,7 +95,7 @@ Example client configuration:
 
 ## Import workflow for agents
 
-1. The user adds a URL in the app.
+1. An external agent creates a request with `create_import_request`, or chooses an existing queued request.
 2. The agent calls `list_import_requests` with `status` set to `queued`.
 3. The agent calls `claim_import_request`.
 4. The agent calls `fetch_page` first.
