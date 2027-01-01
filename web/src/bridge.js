@@ -44,6 +44,15 @@ export async function saveProgress(id, progress) {
   return desktop ? { article: await Longform.saveProgress(id, progress) } : api(`/api/articles/${id}/progress`, { method: 'POST', body: JSON.stringify(progress) })
 }
 
+export function saveProgressBeacon(id, progress) {
+  if (!desktop && navigator.sendBeacon) {
+    const body = new Blob([JSON.stringify(progress)], { type: 'application/json' })
+    if (navigator.sendBeacon(`/api/articles/${id}/progress`, body)) return true
+  }
+  saveProgress(id, progress).catch(console.error)
+  return false
+}
+
 export async function translateText(input) {
   return desktop ? { meaning: await Longform.translate(input) } : api('/api/translate', { method: 'POST', body: JSON.stringify(input) })
 }

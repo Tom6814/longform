@@ -53,6 +53,7 @@ type AISettingsInput struct {
 type AppSettings struct {
 	Language     string `json:"language"`
 	ReaderChrome string `json:"readerChrome"`
+	ReaderToc    bool   `json:"readerToc"`
 }
 
 type Stats struct {
@@ -217,13 +218,13 @@ func (s *Longform) SaveAISettings(in AISettingsInput) store.AISettings {
 // AppSettings returns server-side interface preferences.
 func (s *Longform) AppSettings() AppSettings {
 	settings := s.store.Settings()
-	return AppSettings{Language: settings.Language, ReaderChrome: settings.ReaderChrome}
+	return AppSettings{Language: settings.Language, ReaderChrome: settings.ReaderChrome, ReaderToc: settings.ReaderToc}
 }
 
 // SaveAppSettings saves server-side interface preferences.
 func (s *Longform) SaveAppSettings(in AppSettings) AppSettings {
-	settings := s.store.SaveAppSettings(strings.TrimSpace(in.Language), strings.TrimSpace(in.ReaderChrome))
-	return AppSettings{Language: settings.Language, ReaderChrome: settings.ReaderChrome}
+	settings := s.store.SaveAppSettings(strings.TrimSpace(in.Language), strings.TrimSpace(in.ReaderChrome), in.ReaderToc)
+	return AppSettings{Language: settings.Language, ReaderChrome: settings.ReaderChrome, ReaderToc: settings.ReaderToc}
 }
 
 func clamp(v, lo, hi float64) float64 {

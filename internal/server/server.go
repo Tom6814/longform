@@ -274,19 +274,20 @@ func (s *Server) putAISettings(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) getAppSettings(w http.ResponseWriter, r *http.Request) {
 	settings := s.store.Settings()
-	writeJSON(w, http.StatusOK, map[string]any{"settings": map[string]any{"language": settings.Language, "readerChrome": settings.ReaderChrome}})
+	writeJSON(w, http.StatusOK, map[string]any{"settings": map[string]any{"language": settings.Language, "readerChrome": settings.ReaderChrome, "readerToc": settings.ReaderToc}})
 }
 
 func (s *Server) putAppSettings(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Language     string `json:"language"`
 		ReaderChrome string `json:"readerChrome"`
+		ReaderToc    bool   `json:"readerToc"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	settings := s.store.SaveAppSettings(strings.TrimSpace(req.Language), strings.TrimSpace(req.ReaderChrome))
-	writeJSON(w, http.StatusOK, map[string]any{"settings": map[string]any{"language": settings.Language, "readerChrome": settings.ReaderChrome}})
+	settings := s.store.SaveAppSettings(strings.TrimSpace(req.Language), strings.TrimSpace(req.ReaderChrome), req.ReaderToc)
+	writeJSON(w, http.StatusOK, map[string]any{"settings": map[string]any{"language": settings.Language, "readerChrome": settings.ReaderChrome, "readerToc": settings.ReaderToc}})
 }
 
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {

@@ -10,6 +10,7 @@ export interface AISettings {
   hasKey: boolean;
   language: string;
   readerChrome: string;
+  readerToc: boolean;
 }
 
 export interface AISettingsInput {
@@ -21,6 +22,7 @@ export interface AISettingsInput {
 export interface AppSettings {
   language: string;
   readerChrome: string;
+  readerToc: boolean;
 }
 
 export interface Article {

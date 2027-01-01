@@ -79,6 +79,7 @@ type AISettings struct {
 	HasKey       bool   `json:"hasKey"`
 	Language     string `json:"language"`
 	ReaderChrome string `json:"readerChrome"`
+	ReaderToc    bool   `json:"readerToc"`
 }
 
 type stateFile struct {
@@ -96,7 +97,7 @@ type Store struct {
 
 func Open(path string) (*Store, error) {
 	s := &Store{path: path}
-	s.data.Settings = AISettings{BaseURL: "https://api.openai.com/v1", Model: "gpt-4.1-mini", Language: "en", ReaderChrome: "click"}
+	s.data.Settings = AISettings{BaseURL: "https://api.openai.com/v1", Model: "gpt-4.1-mini", Language: "en", ReaderChrome: "click", ReaderToc: true}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -272,7 +273,7 @@ func (s *Store) Settings() AISettings {
 	return v
 }
 
-func (s *Store) SaveAppSettings(language, readerChrome string) AISettings {
+func (s *Store) SaveAppSettings(language, readerChrome string, readerToc bool) AISettings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if language != "zh" {
@@ -283,6 +284,7 @@ func (s *Store) SaveAppSettings(language, readerChrome string) AISettings {
 	}
 	s.data.Settings.Language = language
 	s.data.Settings.ReaderChrome = readerChrome
+	s.data.Settings.ReaderToc = readerToc
 	_ = s.saveLocked()
 	v := s.data.Settings
 	v.HasKey = v.APIKey != ""

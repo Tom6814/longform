@@ -14,10 +14,10 @@ The app is MCP-first. The interface stores articles, reading progress, and a Wor
 - Import queue for URLs created or claimed by external MCP agents
 - MCP tools for static fetching, browser rendering, article writes, and import completion
 - Reading view with automatic light and dark themes, paper and ink overrides, font size, width, and line spacing controls
-- Scroll progress sync and reading time tracking
+- Reliable scroll progress sync, including leaving the reader mid-scroll, plus reading time tracking
 - Selection translation through an OpenAI-compatible chat API
 - Words Book for words, phrases, and sentences with collapsible source context
-- Server-saved Chinese or English interface language and reader toolbar preference
+- Server-saved Chinese or English interface language, reader toolbar preference, and optional article contents
 - Reading dashboard with article, word, time, and Words Book counts
 
 ## Run the MyGo app

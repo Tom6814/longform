@@ -6,7 +6,7 @@ import 'glisse/styles.css'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/newsreader'
 import { fmtDate, pct, words } from './api.js'
-import { addVocabulary, deleteArticle, getAISettings, getAppSettings, getArticle, getLibrary, getStats, getVocabulary, saveAISettings, saveAppSettings, saveProgress, translateText, updateArticle } from './bridge.js'
+import { addVocabulary, deleteArticle, getAISettings, getAppSettings, getArticle, getLibrary, getStats, getVocabulary, saveAISettings, saveAppSettings, saveProgress, saveProgressBeacon, translateText, updateArticle } from './bridge.js'
 import { I18nContext, makeT, useI18n } from './i18n.js'
 import './styles.css'
 
@@ -51,7 +51,7 @@ function App() {
   const [stats, setStats] = useState(null)
   const [vocabulary, setVocabulary] = useState([])
   const [dark, setDark, palette, setPalette] = useDarkMode()
-  const [appSettings, setAppSettings] = useState({ language: 'en', readerChrome: 'click' })
+  const [appSettings, setAppSettings] = useState({ language: 'en', readerChrome: 'click', readerToc: true })
 
   const navigate = useCallback((nextView, nextArticleId = null, replace = false) => {
     const id = nextView === 'reader' ? nextArticleId : null
@@ -76,6 +76,7 @@ function App() {
     getAppSettings().then(res => setAppSettings({
       language: res.settings.language === 'zh' ? 'zh' : 'en',
       readerChrome: res.settings.readerChrome === 'move' ? 'move' : 'click',
+      readerToc: res.settings.readerToc !== false,
     })).catch(console.error)
   }, [])
 
@@ -96,6 +97,7 @@ function App() {
       setAppSettings({
         language: res.settings.language === 'zh' ? 'zh' : 'en',
         readerChrome: res.settings.readerChrome === 'move' ? 'move' : 'click',
+        readerToc: res.settings.readerToc !== false,
       })
     } catch (e) { console.error(e) }
   }, [appSettings])
@@ -115,7 +117,7 @@ function App() {
   ]
 
   const content = view === 'reader'
-    ? <Reader id={articleId} dark={dark} readerChrome={appSettings.readerChrome} onBack={() => { navigate('library'); refresh() }} refresh={refresh} />
+    ? <Reader id={articleId} dark={dark} readerChrome={appSettings.readerChrome} readerToc={appSettings.readerToc} onBack={() => { navigate('library'); refresh() }} refresh={refresh} />
     : <div className="app-shell">
       <div className="ambient" aria-hidden="true" />
       <header className="app-chrome">
@@ -288,6 +290,10 @@ function SettingsView({ dark, setDark, palette, setPalette, appSettings, updateA
             <span>{t('readerChromeMode')}</span>
             <SegmentedControl value={appSettings.readerChrome} onValueChange={readerChrome => updateAppSettings({ readerChrome })} items={[{ value: 'click', label: t('chromeClick') }, { value: 'move', label: t('chromeMove') }]} />
           </div>
+          <div className="setting-row">
+            <span>{t('articleToc')}</span>
+            <Switch checked={appSettings.readerToc} onCheckedChange={readerToc => updateAppSettings({ readerToc })} aria-label={t('articleToc')} />
+          </div>
         </div>
       </section>
       <form className="settings-section" onSubmit={save}>
@@ -324,7 +330,7 @@ function SettingsView({ dark, setDark, palette, setPalette, appSettings, updateA
   </section>
 }
 
-function Reader({ id, onBack, refresh, dark, readerChrome }) {
+function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
   const { t } = useI18n()
   const [article, setArticle] = useState(null)
   const [progress, setProgress] = useState(0)
@@ -335,6 +341,9 @@ function Reader({ id, onBack, refresh, dark, readerChrome }) {
   }))
   const scrollRef = useRef(null)
   const lastSaved = useRef({ progress: 0, at: Date.now() })
+  const progressRef = useRef(0)
+  const progressReady = useRef(false)
+  const saveTimer = useRef(null)
   const hideChromeTimer = useRef(null)
   const [chromeVisible, setChromeVisible] = useState(true)
 
@@ -359,7 +368,17 @@ function Reader({ id, onBack, refresh, dark, readerChrome }) {
   }, [panelOpen, showChrome])
 
   useEffect(() => {
-    getArticle(id).then(r => { setArticle(r.article); setProgress(r.article.progress || 0) }).catch(console.error)
+    progressReady.current = false
+    progressRef.current = 0
+    lastSaved.current = { progress: 0, at: Date.now() }
+    getArticle(id).then(r => {
+      const saved = r.article.progress || 0
+      setArticle(r.article)
+      setProgress(saved)
+      progressRef.current = saved
+      lastSaved.current = { progress: saved, at: Date.now() }
+      progressReady.current = true
+    }).catch(console.error)
   }, [id])
   useEffect(() => { localStorage.setItem('reader-prefs-v2', JSON.stringify(prefs)) }, [prefs])
   useEffect(() => {
@@ -372,21 +391,47 @@ function Reader({ id, onBack, refresh, dark, readerChrome }) {
     return () => clearTimeout(timer)
   }, [article])
 
+  const flushProgress = useCallback((beacon = false) => {
+    if (!progressReady.current) return
+    const current = Math.max(0, Math.min(1, progressRef.current))
+    const now = Date.now()
+    const delta = Math.max(0, Math.round((now - lastSaved.current.at) / 1000))
+    lastSaved.current = { progress: current, at: now }
+    const input = { progress: current, position: String(Math.round(current * 100)), deltaSeconds: delta }
+    if (beacon) saveProgressBeacon(id, input)
+    else saveProgress(id, input).catch(console.error)
+  }, [id])
+
+  useEffect(() => { progressRef.current = progress }, [progress])
+
   useEffect(() => {
     if (!article) return
-    const timer = setTimeout(() => {
-      const now = Date.now()
-      const delta = Math.max(1, Math.round((now - lastSaved.current.at) / 1000))
-      lastSaved.current = { progress, at: now }
-      saveProgress(id, { progress, position: String(Math.round(progress * 100)), deltaSeconds: delta }).catch(console.error)
-    }, 1200)
-    return () => clearTimeout(timer)
-  }, [progress, article, id])
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => flushProgress(false), 900)
+    return () => { if (saveTimer.current) clearTimeout(saveTimer.current) }
+  }, [progress, article, flushProgress])
+
+  useEffect(() => {
+    const hidden = () => { if (document.visibilityState === 'hidden') flushProgress(true) }
+    const pagehide = () => flushProgress(true)
+    document.addEventListener('visibilitychange', hidden)
+    window.addEventListener('pagehide', pagehide)
+    return () => {
+      document.removeEventListener('visibilitychange', hidden)
+      window.removeEventListener('pagehide', pagehide)
+      if (saveTimer.current) clearTimeout(saveTimer.current)
+      flushProgress(false)
+    }
+  }, [flushProgress])
 
   function onScroll(e) {
     const el = e.currentTarget
     const max = el.scrollHeight - el.clientHeight
-    if (max > 100) setProgress(Math.max(0, Math.min(1, el.scrollTop / max)))
+    if (max > 100) {
+      const next = Math.max(0, Math.min(1, el.scrollTop / max))
+      progressRef.current = next
+      setProgress(next)
+    }
   }
 
   async function markFinished() {
@@ -400,6 +445,15 @@ function Reader({ id, onBack, refresh, dark, readerChrome }) {
   }
 
   if (!article) return <div className="reader-loading">{t('readerLoading')}</div>
+  const tocEntries = article.blocks.flatMap((block, index) => block.type === 'heading' && block.text ? [{
+    anchor: block.anchor || `section-${index}`,
+    text: plainText(block.text),
+    level: Math.min(4, Math.max(1, block.level || 2)),
+    index,
+  }] : [])
+  const jumpToHeading = anchor => {
+    document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
   const readerTheme = prefs.theme === 'auto' ? (dark ? 'ink' : 'paper') : prefs.theme
   const style = { '--reader-size': `${prefs.size}px`, '--reader-width': `${prefs.width}px`, '--reader-leading': prefs.leading }
   const chromeProps = readerChrome === 'move'
@@ -427,6 +481,10 @@ function Reader({ id, onBack, refresh, dark, readerChrome }) {
         <Button size="sm" icon={<Trash2 size={14} />} destructive onClick={remove}>{t('deleteArticle')}</Button>
       </details>
     </Glass>}
+    {readerToc && tocEntries.length > 1 && <Glass className="reader-toc" aria-label={t('tableOfContents')}>
+      <span>{t('tableOfContents')}</span>
+      <div>{tocEntries.map(entry => <button key={`${entry.anchor}-${entry.index}`} className={`toc-level-${entry.level}`} onClick={() => jumpToHeading(entry.anchor)}>{entry.text}</button>)}</div>
+    </Glass>}
     <div className="reader-scroll" ref={scrollRef} onScroll={onScroll}>
       <article className="reader-content">
         <SelectionHelper article={article} refresh={refresh}>
@@ -435,11 +493,15 @@ function Reader({ id, onBack, refresh, dark, readerChrome }) {
             <h1>{article.title}</h1>
             {article.excerpt && <p>{article.excerpt}</p>}
           </header>
-          {article.blocks.map((b, i) => <Block key={i} block={b} />)}
+          {article.blocks.map((b, i) => <Block key={i} index={i} block={b} />)}
         </SelectionHelper>
       </article>
     </div>
   </div>
+}
+
+function plainText(text) {
+  return (text || '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').trim()
 }
 
 function inlineText(text) {
@@ -459,12 +521,12 @@ function inlineText(text) {
   return out.length ? out : text
 }
 
-function Block({ block }) {
+function Block({ block, index }) {
   const { t } = useI18n()
   switch (block.type) {
     case 'heading': {
       const Tag = `h${Math.min(4, Math.max(1, block.level || 2))}`
-      return <Tag id={block.anchor || undefined}>{inlineText(block.text)}</Tag>
+      return <Tag id={block.anchor || `section-${index}`}>{inlineText(block.text)}</Tag>
     }
     case 'quote': return <blockquote id={block.anchor || undefined}>{inlineText(block.text)}</blockquote>
     case 'list': return <ul id={block.anchor || undefined}>{block.items.map((x, i) => <li key={i}>{inlineText(x)}</li>)}</ul>
