@@ -59,3 +59,11 @@ export async function getAISettings() {
 export async function saveAISettings(input) {
   return desktop ? { settings: await Longform.saveAISettings(input) } : api('/api/settings/ai', { method: 'PUT', body: JSON.stringify(input) })
 }
+
+export async function getAppSettings() {
+  return desktop ? { settings: await Longform.appSettings() } : api('/api/settings/app')
+}
+
+export async function saveAppSettings(input) {
+  return desktop ? { settings: await Longform.saveAppSettings(input) } : api('/api/settings/app', { method: 'PUT', body: JSON.stringify(input) })
+}

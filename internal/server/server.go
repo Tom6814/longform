@@ -43,6 +43,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/stats", s.stats)
 	mux.HandleFunc("GET /api/settings/ai", s.getAISettings)
 	mux.HandleFunc("PUT /api/settings/ai", s.putAISettings)
+	mux.HandleFunc("GET /api/settings/app", s.getAppSettings)
+	mux.HandleFunc("PUT /api/settings/app", s.putAppSettings)
 	mux.Handle("/mcp", mcpAuth(mcpserver.Handler(s.store)))
 	mux.HandleFunc("/", s.static)
 	return withHeaders(mux)
@@ -268,6 +270,23 @@ func (s *Server) putAISettings(w http.ResponseWriter, r *http.Request) {
 	settings := s.store.SaveSettings(strings.TrimSpace(req.BaseURL), strings.TrimSpace(req.APIKey), strings.TrimSpace(req.Model))
 	settings.APIKey = ""
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings})
+}
+
+func (s *Server) getAppSettings(w http.ResponseWriter, r *http.Request) {
+	settings := s.store.Settings()
+	writeJSON(w, http.StatusOK, map[string]any{"settings": map[string]any{"language": settings.Language, "readerChrome": settings.ReaderChrome}})
+}
+
+func (s *Server) putAppSettings(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Language     string `json:"language"`
+		ReaderChrome string `json:"readerChrome"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	settings := s.store.SaveAppSettings(strings.TrimSpace(req.Language), strings.TrimSpace(req.ReaderChrome))
+	writeJSON(w, http.StatusOK, map[string]any{"settings": map[string]any{"language": settings.Language, "readerChrome": settings.ReaderChrome}})
 }
 
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {

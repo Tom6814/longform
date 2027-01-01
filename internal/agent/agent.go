@@ -48,8 +48,9 @@ func (r *Runner) Translate(ctx context.Context, text, contextText string) (strin
 	if settings.APIKey == "" {
 		return "", errors.New("还没有配置 AI API Key")
 	}
-	prompt := "你是精准、克制的英语阅读助手。把用户选中的英文翻译成自然中文；如果是单词或短语，给出最常见的 1-3 个义项，并指出在语境中的含义。只输出译文/解释，不要寒暄。\n\n语境：\n" + trim(contextText, 1200) + "\n\n选中内容：\n" + trim(text, 1200)
-	msg, err := r.chat(ctx, settings, []chatMessage{{Role: "user", Content: prompt}})
+	systemPrompt := "你是英语阅读词典助手。输出必须极简。如果选中内容是英文单词或短语，只输出一行：词性缩写 + `. ` + 中文释义，例如 `adj. 持续的；持久的`。不要输出原文、音标、例句、解释、引号或寒暄。词性用 n. v. adj. adv. prep. conj. pron. num. phrase.；短语无法确定单一词性时用 phrase.。最多两个义项，以语境优先。如果选中内容是完整句子或长段英文，只输出自然中文译文，不加任何说明。"
+	userPrompt := "语境：\n" + trim(contextText, 1200) + "\n\n选中内容：\n" + trim(text, 1200)
+	msg, err := r.chat(ctx, settings, []chatMessage{{Role: "system", Content: systemPrompt}, {Role: "user", Content: userPrompt}})
 	if err != nil {
 		return "", err
 	}
@@ -253,8 +254,12 @@ func CleanBlocks(in []store.Block) []store.Block {
 				b.Items = items
 				out = append(out, b)
 			}
-		case "image":
+		case "image", "audio":
 			if b.URL != "" {
+				out = append(out, b)
+			}
+		case "interactive", "timeline", "chart":
+			if b.Text != "" || len(b.Items) > 0 {
 				out = append(out, b)
 			}
 		}

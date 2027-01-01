@@ -10,10 +10,10 @@ export async function api(path, options = {}) {
   return data
 }
 
-export const fmtDate = (value) => {
+export const fmtDate = (value, locale = 'zh-CN') => {
   if (!value) return ''
   const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
 }
 
 export const pct = (v) => `${Math.round((v || 0) * 100)}%`

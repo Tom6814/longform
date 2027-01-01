@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft, BookOpen, Bookmark, Check, Gauge, LibraryBig, Moon, NotebookPen, Settings, SunMedium, Trash2, Type } from 'lucide-react'
+import { ArrowLeft, BookOpen, Bookmark, Check, Gauge, LibraryBig, Moon, NotebookPen, Search, Settings, SunMedium, Trash2, Type } from 'lucide-react'
 import { Button, Glass, Input, SegmentedControl, Slider, Switch, TabBar } from 'glisse'
 import 'glisse/styles.css'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/newsreader'
 import { fmtDate, pct, words } from './api.js'
-import { addVocabulary, deleteArticle, getAISettings, getArticle, getLibrary, getStats, getVocabulary, saveAISettings, saveProgress, translateText, updateArticle } from './bridge.js'
+import { addVocabulary, deleteArticle, getAISettings, getAppSettings, getArticle, getLibrary, getStats, getVocabulary, saveAISettings, saveAppSettings, saveProgress, translateText, updateArticle } from './bridge.js'
+import { I18nContext, makeT, useI18n } from './i18n.js'
 import './styles.css'
 
 function useDarkMode() {
@@ -25,13 +26,58 @@ function useDarkMode() {
   return [dark, setDark, palette, setPalette]
 }
 
+function parseRoute() {
+  const parts = location.pathname.split('/').filter(Boolean)
+  if (parts[0] === 'article' && parts[1]) return { view: 'reader', articleId: decodeURIComponent(parts[1]) }
+  if (parts[0] === 'progress') return { view: 'dashboard', articleId: null }
+  if (parts[0] === 'words') return { view: 'vocabulary', articleId: null }
+  if (parts[0] === 'settings') return { view: 'settings', articleId: null }
+  return { view: 'library', articleId: null }
+}
+
+function pathFor(view, articleId) {
+  if (view === 'reader' && articleId) return `/article/${encodeURIComponent(articleId)}`
+  if (view === 'dashboard') return '/progress'
+  if (view === 'vocabulary') return '/words'
+  if (view === 'settings') return '/settings'
+  return '/library'
+}
+
 function App() {
-  const [view, setView] = useState('library')
-  const [articleId, setArticleId] = useState(null)
+  const initialRoute = useMemo(parseRoute, [])
+  const [view, setViewState] = useState(initialRoute.view)
+  const [articleId, setArticleId] = useState(initialRoute.articleId)
   const [articles, setArticles] = useState([])
   const [stats, setStats] = useState(null)
   const [vocabulary, setVocabulary] = useState([])
   const [dark, setDark, palette, setPalette] = useDarkMode()
+  const [appSettings, setAppSettings] = useState({ language: 'en', readerChrome: 'click' })
+
+  const navigate = useCallback((nextView, nextArticleId = null, replace = false) => {
+    const id = nextView === 'reader' ? nextArticleId : null
+    setViewState(nextView)
+    setArticleId(id)
+    const path = pathFor(nextView, id)
+    if (location.pathname !== path) window.history[replace ? 'replaceState' : 'pushState']({}, '', path)
+  }, [])
+
+  useEffect(() => {
+    if (location.pathname === '/') window.history.replaceState({}, '', '/library')
+    const onPop = () => {
+      const route = parseRoute()
+      setViewState(route.view)
+      setArticleId(route.articleId)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  useEffect(() => {
+    getAppSettings().then(res => setAppSettings({
+      language: res.settings.language === 'zh' ? 'zh' : 'en',
+      readerChrome: res.settings.readerChrome === 'move' ? 'move' : 'click',
+    })).catch(console.error)
+  }, [])
 
   const refresh = useCallback(async () => {
     const [library, statRes, vocabRes] = await Promise.all([getLibrary(), getStats(), getVocabulary()])
@@ -42,54 +88,85 @@ function App() {
 
   useEffect(() => { refresh().catch(console.error) }, [refresh])
 
-  const openArticle = (id) => { setArticleId(id); setView('reader') }
+  const updateAppSettings = useCallback(async (patch) => {
+    const next = { ...appSettings, ...patch }
+    setAppSettings(next)
+    try {
+      const res = await saveAppSettings(next)
+      setAppSettings({
+        language: res.settings.language === 'zh' ? 'zh' : 'en',
+        readerChrome: res.settings.readerChrome === 'move' ? 'move' : 'click',
+      })
+    } catch (e) { console.error(e) }
+  }, [appSettings])
+
+  const language = appSettings.language === 'zh' ? 'zh' : 'en'
+  const locale = language === 'zh' ? 'zh-CN' : 'en-US'
+  const t = useMemo(() => makeT(language), [language])
+  const i18n = useMemo(() => ({ language, locale, t }), [language, locale, t])
+  useEffect(() => { document.documentElement.lang = locale }, [locale])
+
+  const openArticle = (id) => navigate('reader', id)
   const navItems = [
-    { value: 'library', label: '书库', icon: <LibraryBig /> },
-    { value: 'dashboard', label: '进度', icon: <Gauge /> },
-    { value: 'vocabulary', label: 'Words', icon: <NotebookPen /> },
-    { value: 'settings', label: '设置', icon: <Settings /> },
+    { value: 'library', label: t('navLibrary'), icon: <LibraryBig /> },
+    { value: 'dashboard', label: t('navProgress'), icon: <Gauge /> },
+    { value: 'vocabulary', label: t('navWords'), icon: <NotebookPen /> },
+    { value: 'settings', label: t('navSettings'), icon: <Settings /> },
   ]
 
-  if (view === 'reader') {
-    return <Reader id={articleId} dark={dark} onBack={() => { setView('library'); refresh() }} refresh={refresh} />
-  }
+  const content = view === 'reader'
+    ? <Reader id={articleId} dark={dark} readerChrome={appSettings.readerChrome} onBack={() => { navigate('library'); refresh() }} refresh={refresh} />
+    : <div className="app-shell">
+      <div className="ambient" aria-hidden="true" />
+      <header className="app-chrome">
+        <button className="wordmark" onClick={() => navigate('library')}>Longform</button>
+        <button className="theme-toggle" onClick={() => setDark(!dark)} aria-label={dark ? t('toLightMode') : t('toDarkMode')}>
+          {dark ? <SunMedium size={17} /> : <Moon size={17} />}
+        </button>
+      </header>
+      <main className="app-screen">
+        {view === 'library' && <LibraryView articles={articles} openArticle={openArticle} />}
+        {view === 'dashboard' && <Dashboard stats={stats} articles={articles} openArticle={openArticle} />}
+        {view === 'vocabulary' && <VocabularyView vocabulary={vocabulary} articles={articles} />}
+        {view === 'settings' && <SettingsView dark={dark} setDark={setDark} palette={palette} setPalette={setPalette} appSettings={appSettings} updateAppSettings={updateAppSettings} />}
+      </main>
+      <nav className="bottom-dock" aria-label={t('mainNavigation')}>
+        <TabBar items={navItems} value={view} onValueChange={navigate} />
+      </nav>
+    </div>
 
-  return <div className="app-shell">
-    <div className="ambient" aria-hidden="true" />
-    <header className="app-chrome">
-      <button className="wordmark" onClick={() => setView('library')}>Longform</button>
-      <button className="theme-toggle" onClick={() => setDark(!dark)} aria-label={dark ? '切换到浅色模式' : '切换到暗色模式'}>
-        {dark ? <SunMedium size={17} /> : <Moon size={17} />}
-      </button>
-    </header>
-    <main className="app-screen">
-      {view === 'library' && <LibraryView articles={articles} openArticle={openArticle} />}
-      {view === 'dashboard' && <Dashboard stats={stats} articles={articles} openArticle={openArticle} />}
-      {view === 'vocabulary' && <VocabularyView vocabulary={vocabulary} articles={articles} />}
-      {view === 'settings' && <SettingsView dark={dark} setDark={setDark} palette={palette} setPalette={setPalette} />}
-    </main>
-    <nav className="bottom-dock" aria-label="主导航">
-      <TabBar items={navItems} value={view} onValueChange={setView} />
-    </nav>
-  </div>
+  return <I18nContext.Provider value={i18n}>{content}</I18nContext.Provider>
 }
 
 function LibraryView({ articles, openArticle }) {
-  const visible = articles.filter(a => a.status !== 'archived')
-  const totalWords = visible.reduce((sum, a) => sum + (a.wordCount || 0), 0)
+  const { t, locale } = useI18n()
+  const [query, setQuery] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchRef = useRef(null)
+  const base = articles.filter(a => a.status !== 'archived')
+  const q = query.trim().toLowerCase()
+  const visible = q ? base.filter(a => [a.title, a.excerpt, a.author, a.siteName, a.url].filter(Boolean).join(' ').toLowerCase().includes(q)) : base
+  const totalWords = base.reduce((sum, a) => sum + (a.wordCount || 0), 0)
+  const expanded = searchOpen || q.length > 0
+  useEffect(() => { if (expanded) searchRef.current?.focus() }, [expanded])
   return <section className="view library-view">
-    <header className="view-head">
+    <header className="view-head library-head">
       <div>
-        <h1>书库</h1>
-        <p>{visible.length ? `${visible.length} 篇 · ${words(totalWords)} words` : '等待 agent 通过 MCP 放入文章'}</p>
+        <h1>{t('libraryTitle')}</h1>
+        <p>{base.length ? t('libraryCount', { count: base.length, words: words(totalWords) }) : t('libraryEmptyMeta')}</p>
       </div>
+      {base.length > 0 && <div className={`library-search ${expanded ? 'is-open' : ''}`}>
+        {expanded
+          ? <Input ref={searchRef} value={query} onValueChange={setQuery} icon={<Search size={14} />} placeholder={t('searchPlaceholder')} clearable onBlur={() => { if (!query) setSearchOpen(false) }} />
+          : <button className="search-toggle" aria-label={t('searchLabel')} onClick={() => setSearchOpen(true)}><Search size={16} /></button>}
+      </div>}
     </header>
-    {visible.length === 0 ? <EmptyLibrary /> : <div className="article-list">
+    {base.length === 0 ? <EmptyLibrary /> : visible.length === 0 ? <p className="muted empty-search">{t('noSearchResults')}</p> : <div className="article-list">
       {visible.map(a => <button className="quiet-article" key={a.id} onClick={() => openArticle(a.id)}>
         <span className="quiet-article-main">
           <strong>{a.title}</strong>
           {a.excerpt && <span className="quiet-excerpt">{a.excerpt}</span>}
-          <small>{a.siteName || host(a.url)} · {words(a.wordCount)} words · {fmtDate(a.createdAt)}</small>
+          <small>{a.siteName || host(a.url)} · {words(a.wordCount)} words · {fmtDate(a.createdAt, locale)}</small>
         </span>
         <span className="quiet-progress">
           <b>{pct(a.progress)}</b>
@@ -101,32 +178,34 @@ function LibraryView({ articles, openArticle }) {
 }
 
 function EmptyLibrary() {
+  const { t } = useI18n()
   return <Glass className="empty-glass">
     <BookOpen size={24} strokeWidth={1.6} />
-    <h2>书库还是空的</h2>
-    <p>让你的 agent 连接 Longform 的 MCP endpoint，主动把文章整理后放进来。这里不需要手动粘贴链接。</p>
+    <h2>{t('emptyLibraryTitle')}</h2>
+    <p>{t('emptyLibraryBody')}</p>
   </Glass>
 }
 
 function Dashboard({ stats, articles, openArticle }) {
+  const { t, locale } = useI18n()
   const active = articles.filter(a => a.status === 'reading' || (a.progress > 0 && a.status !== 'finished')).slice(0, 6)
   const finished = articles.filter(a => a.status === 'finished').slice(0, 4)
   return <section className="view dashboard-view">
     <header className="view-head">
       <div>
-        <h1>进度</h1>
-        <p>{stats ? `${stats.readingMinutes} 分钟 · ${words(stats.wordsRead)} words 已读` : '正在读取'}</p>
+        <h1>{t('progressTitle')}</h1>
+        <p>{stats ? t('progressSummary', { minutes: stats.readingMinutes, words: words(stats.wordsRead) }) : t('progressLoading')}</p>
       </div>
     </header>
     <div className="quiet-stats">
-      <Metric label="文章" value={stats?.articleCount ?? 0} />
-      <Metric label="在读" value={stats?.readingCount ?? 0} />
-      <Metric label="读完" value={stats?.finishedCount ?? 0} />
-      <Metric label="Words" value={stats?.vocabularyCount ?? 0} />
+      <Metric label={t('metricArticles')} value={stats?.articleCount ?? 0} />
+      <Metric label={t('metricReading')} value={stats?.readingCount ?? 0} />
+      <Metric label={t('metricFinished')} value={stats?.finishedCount ?? 0} />
+      <Metric label={t('metricWords')} value={stats?.vocabularyCount ?? 0} />
     </div>
     <section className="quiet-section">
-      <h2>继续读</h2>
-      {active.length === 0 && <p className="muted">没有进行中的文章。</p>}
+      <h2>{t('continueReading')}</h2>
+      {active.length === 0 && <p className="muted">{t('noActiveArticles')}</p>}
       {active.map(a => <button className="reading-row" key={a.id} onClick={() => openArticle(a.id)}>
         <span>{a.title}</span>
         <b>{pct(a.progress)}</b>
@@ -134,9 +213,9 @@ function Dashboard({ stats, articles, openArticle }) {
       </button>)}
     </section>
     {finished.length > 0 && <section className="quiet-section">
-      <h2>最近读完</h2>
+      <h2>{t('recentlyFinished')}</h2>
       {finished.map(a => <button className="finished-row" key={a.id} onClick={() => openArticle(a.id)}>
-        <span>{a.title}</span><small>{fmtDate(a.lastReadAt || a.updatedAt)}</small>
+        <span>{a.title}</span><small>{fmtDate(a.lastReadAt || a.updatedAt, locale)}</small>
       </button>)}
     </section>}
   </section>
@@ -147,26 +226,31 @@ function Metric({ label, value }) {
 }
 
 function VocabularyView({ vocabulary, articles }) {
+  const { t, locale } = useI18n()
   const articleMap = useMemo(() => Object.fromEntries(articles.map(a => [a.id, a.title])), [articles])
   return <section className="view vocab-view">
     <header className="view-head">
       <div>
         <h1>Words Book</h1>
-        <p>{vocabulary.length ? `${vocabulary.length} 条，保留原来的语境` : '阅读时收藏单词、短语和句子'}</p>
+        <p>{vocabulary.length ? t('wordsCount', { count: vocabulary.length }) : t('wordsEmptyMeta')}</p>
       </div>
     </header>
-    {vocabulary.length === 0 ? <Glass className="empty-glass"><NotebookPen size={24} strokeWidth={1.6}/><h2>Words Book 还是空的</h2><p>在阅读页选中任意英文片段，翻译或写下自己的理解后收藏。</p></Glass> : <div className="words-list">
+    {vocabulary.length === 0 ? <Glass className="empty-glass"><NotebookPen size={24} strokeWidth={1.6}/><h2>{t('emptyWordsTitle')}</h2><p>{t('emptyWordsBody')}</p></Glass> : <div className="words-list">
       {vocabulary.map(v => <article className="word-entry" key={v.id}>
         <h2>{v.term}</h2>
-        <p>{v.meaning || '还没有释义'}</p>
-        {v.context && <blockquote>{v.context}</blockquote>}
-        <small>{articleMap[v.articleId] || '手动添加'} · {fmtDate(v.createdAt)}</small>
+        <p>{v.meaning || t('noMeaning')}</p>
+        {v.context && <details className="word-context">
+          <summary>{t('originalContext')}</summary>
+          <blockquote>{v.context}</blockquote>
+        </details>}
+        <small>{articleMap[v.articleId] || t('manualAdd')} · {fmtDate(v.createdAt, locale)}</small>
       </article>)}
     </div>}
   </section>
 }
 
-function SettingsView({ dark, setDark, palette, setPalette }) {
+function SettingsView({ dark, setDark, palette, setPalette, appSettings, updateAppSettings }) {
+  const { t } = useI18n()
   const [settings, setSettings] = useState({ baseUrl: '', model: '', hasKey: false })
   const [apiKey, setApiKey] = useState('')
   const [message, setMessage] = useState('')
@@ -174,43 +258,59 @@ function SettingsView({ dark, setDark, palette, setPalette }) {
   async function save(e) {
     e.preventDefault()
     const res = await saveAISettings({ ...settings, apiKey })
-    setSettings(res.settings); setApiKey(''); setMessage('已保存')
+    setSettings(res.settings); setApiKey(''); setMessage(t('saved'))
   }
   const mcpUrl = `${location.origin}/mcp`
   return <section className="view settings-view">
     <header className="view-head">
       <div>
-        <h1>设置</h1>
-        <p>外观、翻译和 MCP 接入</p>
+        <h1>{t('settingsTitle')}</h1>
+        <p>{t('settingsSubtitle')}</p>
       </div>
     </header>
-    <div className="settings-stack">
-      <Glass className="settings-panel">
-        <h2>外观</h2>
-        <div className="setting-row">
-          <span>暗色模式</span>
-          <SegmentedControl value={dark ? 'dark' : 'light'} onValueChange={v => setDark(v === 'dark')} items={[{ value: 'light', label: '浅色' }, { value: 'dark', label: '暗色' }]} />
+    <Glass className="settings-panel settings-simple">
+      <section className="settings-section">
+        <h2>{t('appearance')}</h2>
+        <div className="settings-grid">
+          <div className="setting-row">
+            <span>{t('interfaceLanguage')}</span>
+            <SegmentedControl value={appSettings.language} onValueChange={language => updateAppSettings({ language })} items={[{ value: 'en', label: 'EN' }, { value: 'zh', label: '中文' }]} />
+          </div>
+          <div className="setting-row">
+            <span>{t('darkMode')}</span>
+            <SegmentedControl value={dark ? 'dark' : 'light'} onValueChange={v => setDark(v === 'dark')} items={[{ value: 'light', label: t('light') }, { value: 'dark', label: t('dark') }]} />
+          </div>
+          <div className="setting-row">
+            <span>{t('darkColor')}</span>
+            <SegmentedControl value={palette} onValueChange={setPalette} items={[{ value: 'slate', label: t('slate') }, { value: 'night', label: t('night') }]} />
+          </div>
+          <div className="setting-row">
+            <span>{t('readerChromeMode')}</span>
+            <SegmentedControl value={appSettings.readerChrome} onValueChange={readerChrome => updateAppSettings({ readerChrome })} items={[{ value: 'click', label: t('chromeClick') }, { value: 'move', label: t('chromeMove') }]} />
+          </div>
         </div>
-        <div className="setting-row">
-          <span>暗色颜色</span>
-          <SegmentedControl value={palette} onValueChange={setPalette} items={[{ value: 'slate', label: '灰蓝' }, { value: 'night', label: '夜蓝' }]} />
+      </section>
+      <form className="settings-section" onSubmit={save}>
+        <div className="settings-section-head">
+          <h2>{t('translationAI')}</h2>
+          <p className="muted">{t('translationAIDesc')}</p>
         </div>
-      </Glass>
-      <form className="settings-panel-form" onSubmit={save}>
-        <Glass className="settings-panel">
-          <h2>阅读翻译 AI</h2>
-          <p className="muted">只用于划词翻译，不参与文章导入。</p>
+        <div className="settings-fields">
           <label>Base URL<Input value={settings.baseUrl || ''} onValueChange={v => setSettings({ ...settings, baseUrl: v })} placeholder="https://api.openai.com/v1" /></label>
           <label>Model<Input value={settings.model || ''} onValueChange={v => setSettings({ ...settings, model: v })} placeholder="gpt-4.1-mini" /></label>
-          <label>API Key<Input type="password" value={apiKey} onValueChange={setApiKey} placeholder={settings.hasKey ? '已配置，输入可替换' : 'sk-...'} /></label>
-          <div className="form-actions"><Button variant="filled" type="submit">保存</Button>{message && <span>{message}</span>}</div>
-        </Glass>
+          <label>API Key<Input type="password" value={apiKey} onValueChange={setApiKey} placeholder={settings.hasKey ? t('configuredKey') : 'sk-...'} /></label>
+        </div>
+        <div className="form-actions"><Button variant="filled" type="submit">{t('save')}</Button>{message && <span>{message}</span>}</div>
       </form>
-      <Glass className="settings-panel mcp-panel">
-        <h2>MCP 接入</h2>
-        <p>外部 agent 使用这个 endpoint 主动导入文章：</p>
-        <code>{mcpUrl}</code>
-        <pre>{`{
+      <section className="settings-section">
+        <div className="settings-section-head">
+          <h2>{t('mcpAccess')}</h2>
+          <p>{t('mcpAccessDesc')}</p>
+        </div>
+        <code className="mcp-url">{mcpUrl}</code>
+        <details className="mcp-config">
+          <summary>{t('mcpConfig')}</summary>
+          <pre>{`{
   "mcpServers": {
     "longform": {
       "type": "http",
@@ -218,12 +318,14 @@ function SettingsView({ dark, setDark, palette, setPalette }) {
     }
   }
 }`}</pre>
-      </Glass>
-    </div>
+        </details>
+      </section>
+    </Glass>
   </section>
 }
 
-function Reader({ id, onBack, refresh, dark }) {
+function Reader({ id, onBack, refresh, dark, readerChrome }) {
+  const { t } = useI18n()
   const [article, setArticle] = useState(null)
   const [progress, setProgress] = useState(0)
   const [panelOpen, setPanelOpen] = useState(false)
@@ -292,44 +394,47 @@ function Reader({ id, onBack, refresh, dark }) {
     refresh(); onBack()
   }
   async function remove() {
-    if (!confirm('删除这篇文章？')) return
+    if (!confirm(t('confirmDelete'))) return
     await deleteArticle(id)
     refresh(); onBack()
   }
 
-  if (!article) return <div className="reader-loading">正在打开文章…</div>
+  if (!article) return <div className="reader-loading">{t('readerLoading')}</div>
   const readerTheme = prefs.theme === 'auto' ? (dark ? 'ink' : 'paper') : prefs.theme
   const style = { '--reader-size': `${prefs.size}px`, '--reader-width': `${prefs.width}px`, '--reader-leading': prefs.leading }
-  return <div className={`reader-shell ${readerTheme}`} style={style} onMouseMove={showChrome} onTouchStart={showChrome}>
+  const chromeProps = readerChrome === 'move'
+    ? { onMouseMove: showChrome, onTouchStart: showChrome }
+    : { onClick: showChrome }
+  return <div className={`reader-shell ${readerTheme}`} style={style} {...chromeProps}>
     {prefs.showProgress && <div className="reader-top"><i style={{ width: pct(progress) }} /></div>}
     <header className={`reader-bar ${chromeVisible || panelOpen ? '' : 'is-hidden'}`}>
-      <Button icon={<ArrowLeft size={17} />} aria-label="返回书库" onClick={onBack} />
+      <Button icon={<ArrowLeft size={17} />} aria-label={t('backToLibrary')} onClick={onBack} />
       <div className="reader-actions">
         {prefs.showProgress && <span className="reader-percent">{pct(progress)}</span>}
-        <Button icon={<Type size={17} />} aria-label="阅读设置" aria-pressed={panelOpen} onClick={() => setPanelOpen(!panelOpen)} />
-        <Button icon={<Check size={17} />} aria-label="标记读完" onClick={markFinished} />
+        <Button icon={<Type size={17} />} aria-label={t('readingSettings')} aria-pressed={panelOpen} onClick={() => setPanelOpen(!panelOpen)} />
+        <Button icon={<Check size={17} />} aria-label={t('markFinished')} onClick={markFinished} />
       </div>
     </header>
     {panelOpen && <Glass className="reader-panel">
-      <label>主题<SegmentedControl value={prefs.theme} onValueChange={theme => setPrefs({ ...prefs, theme })} items={[{ value: 'auto', label: '跟随' }, { value: 'paper', label: '纸面' }, { value: 'ink', label: '墨色' }]} /></label>
-      <label>字号 <b>{prefs.size}</b><Slider min={17} max={23} value={prefs.size} onValueChange={size => setPrefs({ ...prefs, size })} /></label>
-      <label>宽度 <b>{prefs.width}</b><Slider min={620} max={820} step={10} value={prefs.width} onValueChange={width => setPrefs({ ...prefs, width })} /></label>
-      <label>行距 <b>{prefs.leading.toFixed(2)}</b><Slider min={1.55} max={2.05} step={0.01} value={prefs.leading} onValueChange={leading => setPrefs({ ...prefs, leading })} /></label>
-      <div className="reader-switch-row"><span>进度显示</span><Switch checked={prefs.showProgress} onCheckedChange={showProgress => setPrefs({ ...prefs, showProgress })} aria-label="显示阅读进度" /></div>
+      <label>{t('theme')}<SegmentedControl value={prefs.theme} onValueChange={theme => setPrefs({ ...prefs, theme })} items={[{ value: 'auto', label: t('follow') }, { value: 'paper', label: t('paper') }, { value: 'ink', label: t('ink') }]} /></label>
+      <label>{t('fontSize')} <b>{prefs.size}</b><Slider min={17} max={23} value={prefs.size} onValueChange={size => setPrefs({ ...prefs, size })} /></label>
+      <label>{t('width')} <b>{prefs.width}</b><Slider min={620} max={820} step={10} value={prefs.width} onValueChange={width => setPrefs({ ...prefs, width })} /></label>
+      <label>{t('leading')} <b>{prefs.leading.toFixed(2)}</b><Slider min={1.55} max={2.05} step={0.01} value={prefs.leading} onValueChange={leading => setPrefs({ ...prefs, leading })} /></label>
+      <div className="reader-switch-row"><span>{t('progressDisplay')}</span><Switch checked={prefs.showProgress} onCheckedChange={showProgress => setPrefs({ ...prefs, showProgress })} aria-label={t('showReadingProgress')} /></div>
       <details className="danger-zone">
-        <summary>危险操作</summary>
-        <p>删除后会从书库和阅读进度中移除。</p>
-        <Button size="sm" icon={<Trash2 size={14} />} destructive onClick={remove}>删除文章</Button>
+        <summary>{t('dangerZone')}</summary>
+        <p>{t('deleteWarning')}</p>
+        <Button size="sm" icon={<Trash2 size={14} />} destructive onClick={remove}>{t('deleteArticle')}</Button>
       </details>
     </Glass>}
     <div className="reader-scroll" ref={scrollRef} onScroll={onScroll}>
       <article className="reader-content">
-        <header className="article-head">
-          <div>{article.siteName || host(article.url)} {article.author && `· ${article.author}`} {article.publishedAt && `· ${article.publishedAt}`}</div>
-          <h1>{article.title}</h1>
-          {article.excerpt && <p>{article.excerpt}</p>}
-        </header>
         <SelectionHelper article={article} refresh={refresh}>
+          <header className="article-head">
+            <div>{article.siteName || host(article.url)} {article.author && `· ${article.author}`} {article.publishedAt && `· ${article.publishedAt}`}</div>
+            <h1>{article.title}</h1>
+            {article.excerpt && <p>{article.excerpt}</p>}
+          </header>
           {article.blocks.map((b, i) => <Block key={i} block={b} />)}
         </SelectionHelper>
       </article>
@@ -337,26 +442,85 @@ function Reader({ id, onBack, refresh, dark }) {
   </div>
 }
 
+function inlineText(text) {
+  const out = []
+  const re = /\[([^\]]+)\]\(([^)]+)\)/g
+  let last = 0
+  let match
+  let key = 0
+  while ((match = re.exec(text || '')) !== null) {
+    if (match.index > last) out.push((text || '').slice(last, match.index))
+    const [, label, href] = match
+    const internal = href.startsWith('#')
+    out.push(<a key={key++} href={href} target={internal ? undefined : '_blank'} rel={internal ? undefined : 'noreferrer'}>{label}</a>)
+    last = match.index + match[0].length
+  }
+  if (last < (text || '').length) out.push((text || '').slice(last))
+  return out.length ? out : text
+}
+
 function Block({ block }) {
+  const { t } = useI18n()
   switch (block.type) {
     case 'heading': {
       const Tag = `h${Math.min(4, Math.max(1, block.level || 2))}`
-      return <Tag>{block.text}</Tag>
+      return <Tag id={block.anchor || undefined}>{inlineText(block.text)}</Tag>
     }
-    case 'quote': return <blockquote>{block.text}</blockquote>
-    case 'list': return <ul>{block.items.map((x, i) => <li key={i}>{x}</li>)}</ul>
+    case 'quote': return <blockquote id={block.anchor || undefined}>{inlineText(block.text)}</blockquote>
+    case 'list': return <ul id={block.anchor || undefined}>{block.items.map((x, i) => <li key={i}>{inlineText(x)}</li>)}</ul>
     case 'image': return <figure><img src={block.url} alt={block.alt || ''} loading="lazy"/>{(block.caption || block.alt) && <figcaption>{block.caption || block.alt}</figcaption>}</figure>
+    case 'audio': return <figure className="audio-block"><audio controls preload="none" src={block.url} /><figcaption>{block.caption || block.alt || t('audioClip')}</figcaption></figure>
+    case 'interactive':
+    case 'timeline':
+    case 'chart': return <InteractiveBlock block={block} />
     case 'code': return <pre><code>{block.text}</code></pre>
     case 'divider': return <hr/>
-    default: return <p>{block.text}</p>
+    default: return <p id={block.anchor || undefined}>{inlineText(block.text)}</p>
   }
 }
 
+function InteractiveBlock({ block }) {
+  const { t } = useI18n()
+  const kind = block.type === 'timeline' ? t('timeline') : block.type === 'chart' ? t('chart') : t('interactiveDemo')
+  if (block.type === 'chart') {
+    const rows = block.items.map(item => {
+      const [label, value, count] = item.split('|').map(x => x.trim())
+      return { label: label || item, value: Number.parseFloat(value) || 0, count }
+    }).filter(row => row.label)
+    const max = Math.max(...rows.map(row => row.value), 1)
+    return <section className="interactive-block chart-block">
+      <header><span>{kind}</span><strong>{block.text}</strong></header>
+      <div className="chart-rows">
+        {rows.map((row, i) => <div className="chart-row" key={i}>
+          <span>{row.label}</span>
+          <i><em style={{ width: `${Math.max(3, row.value / max * 100)}%` }} /></i>
+          <b>{row.count ? `${row.value}% · ${row.count}` : `${row.value}%`}</b>
+        </div>)}
+      </div>
+      {block.caption && <p>{block.caption}</p>}
+    </section>
+  }
+  if (block.type === 'timeline') {
+    return <section className="interactive-block timeline-block">
+      <header><span>{kind}</span><strong>{block.text}</strong></header>
+      <ol>{block.items.map((item, i) => <li key={i}>{item}</li>)}</ol>
+      {block.caption && <p>{block.caption}</p>}
+    </section>
+  }
+  return <details className="interactive-block">
+    <summary><span>{kind}</span><strong>{block.text}</strong></summary>
+    {block.items.length > 0 && <ul>{block.items.map((item, i) => <li key={i}>{item}</li>)}</ul>}
+    {block.caption && <p>{block.caption}</p>}
+  </details>
+}
+
 function SelectionHelper({ article, refresh, children }) {
+  const { t } = useI18n()
   const [sel, setSel] = useState(null)
   const [meaning, setMeaning] = useState('')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
+  const translationRequest = useRef(0)
 
   function capture() {
     setTimeout(() => {
@@ -365,31 +529,42 @@ function SelectionHelper({ article, refresh, children }) {
       if (!text || text.length < 2 || text.length > 1200) { setSel(null); return }
       const range = s.getRangeAt(0)
       const rect = range.getBoundingClientRect()
-      const context = range.commonAncestorContainer.parentElement?.textContent?.slice(0, 500) || ''
-      setSel({ text, context, x: rect.left + rect.width / 2, y: rect.top })
-      setMeaning(''); setNote('')
+      const container = range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+        ? range.commonAncestorContainer
+        : range.commonAncestorContainer.parentElement
+      const context = container?.textContent?.slice(0, 500) || ''
+      const width = Math.min(326, window.innerWidth - 28)
+      const x = Math.min(Math.max(rect.left + rect.width / 2, width / 2 + 14), window.innerWidth - width / 2 - 14)
+      const above = rect.top > 260
+      const next = { text, context, x, y: above ? rect.top - 10 : rect.bottom + 10, placement: above ? 'above' : 'below', width }
+      const request = ++translationRequest.current
+      setSel(next)
+      setMeaning(''); setNote(''); setBusy(true)
+      translateText({ text, context }).then(res => {
+        if (translationRequest.current === request) setMeaning(res.meaning)
+      }).catch(e => {
+        if (translationRequest.current === request) setNote(t('manualTranslation'))
+      }).finally(() => {
+        if (translationRequest.current === request) setBusy(false)
+      })
     }, 10)
-  }
-  async function translate() {
-    setBusy(true)
-    try {
-      const res = await translateText({ text: sel.text, context: sel.context })
-      setMeaning(res.meaning)
-    } catch (e) { setNote(e.message) } finally { setBusy(false) }
   }
   async function save() {
     await addVocabulary({ term: sel.text, meaning, context: sel.context, articleId: article.id })
-    setNote('已加入 Words Book'); refresh()
+    setNote(t('addedWords')); refresh()
   }
   return <div onMouseUp={capture} className="selection-root">
     {children}
-    {sel && <Glass className="selection-pop" style={{ left: sel.x, top: Math.max(74, sel.y - 12) }}>
-      <div className="selection-actions">
-        <Button size="sm" onClick={translate}>{busy ? '翻译中' : '翻译'}</Button>
-        <Button size="sm" icon={<Bookmark size={14}/>} onClick={save}>收藏</Button>
-        <Button size="sm" aria-label="关闭" onClick={() => setSel(null)}>×</Button>
+    {sel && <Glass className={`selection-pop ${sel.placement}`} style={{ left: sel.x, top: sel.y, width: sel.width }} onMouseUp={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
+      <div className="selection-pop-head">
+        <strong>{sel.text}</strong>
+        <button className="selection-close" aria-label={t('close')} onClick={() => setSel(null)}>×</button>
       </div>
-      <div className="translation"><b>{sel.text}</b><textarea value={meaning} onChange={e => setMeaning(e.target.value)} placeholder="翻译或手动写释义"/><small>{note}</small></div>
+      <textarea value={meaning} onChange={e => setMeaning(e.target.value)} placeholder={busy ? t('translatingPlaceholder') : t('meaningPlaceholder')} />
+      <div className="selection-pop-footer">
+        <span>{busy ? t('translating') : (note || t('editableMeaning'))}</span>
+        <Button size="sm" variant="filled" icon={<Bookmark size={14}/>} onClick={save}>{t('saveShort')}</Button>
+      </div>
     </Glass>}
   </div>
 }

@@ -8,12 +8,19 @@ export interface AISettings {
   baseUrl: string;
   model: string;
   hasKey: boolean;
+  language: string;
+  readerChrome: string;
 }
 
 export interface AISettingsInput {
   baseUrl?: string;
   apiKey?: string;
   model?: string;
+}
+
+export interface AppSettings {
+  language: string;
+  readerChrome: string;
 }
 
 export interface Article {
@@ -48,6 +55,8 @@ export interface Block {
   alt?: string;
   caption?: string;
   language?: string;
+  variant?: string;
+  anchor?: string;
 }
 
 export interface ImportJob {
@@ -115,6 +124,8 @@ export const Longform = {
   aiSettings: bind<[], AISettings>("Longform.AISettings", () => []),
   /** AddVocabulary adds a word, phrase, or sentence to the Words Book. */
   addVocabulary: bind<[VocabularyInput], VocabularyItem>("Longform.AddVocabulary", (in_: VocabularyInput) => [in_]),
+  /** AppSettings returns server-side interface preferences. */
+  appSettings: bind<[], AppSettings>("Longform.AppSettings", () => []),
   /** Article returns one article with all content blocks. */
   article: bind<[string], Article>("Longform.Article", (id: string) => [id]),
   /** CreateImport queues a URL for an external MCP agent. */
@@ -129,6 +140,8 @@ export const Longform = {
   library: bind<[], Article[]>("Longform.Library", () => []),
   /** SaveAISettings saves the translation API configuration. An empty API key keeps the current key. */
   saveAISettings: bind<[AISettingsInput], AISettings>("Longform.SaveAISettings", (in_: AISettingsInput) => [in_]),
+  /** SaveAppSettings saves server-side interface preferences. */
+  saveAppSettings: bind<[AppSettings], AppSettings>("Longform.SaveAppSettings", (in_: AppSettings) => [in_]),
   /** SaveProgress stores scroll progress and adds reading time. */
   saveProgress: bind<[string, ProgressInput], Article>("Longform.SaveProgress", (id: string, in_: ProgressInput) => [id, in_]),
   /** Stats returns reading statistics. */

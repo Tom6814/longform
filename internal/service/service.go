@@ -50,6 +50,11 @@ type AISettingsInput struct {
 	Model   string `json:"model,omitempty"`
 }
 
+type AppSettings struct {
+	Language     string `json:"language"`
+	ReaderChrome string `json:"readerChrome"`
+}
+
 type Stats struct {
 	ArticleCount    int `json:"articleCount"`
 	ReadingCount    int `json:"readingCount"`
@@ -207,6 +212,18 @@ func (s *Longform) SaveAISettings(in AISettingsInput) store.AISettings {
 	settings := s.store.SaveSettings(strings.TrimSpace(in.BaseURL), strings.TrimSpace(in.APIKey), strings.TrimSpace(in.Model))
 	settings.APIKey = ""
 	return settings
+}
+
+// AppSettings returns server-side interface preferences.
+func (s *Longform) AppSettings() AppSettings {
+	settings := s.store.Settings()
+	return AppSettings{Language: settings.Language, ReaderChrome: settings.ReaderChrome}
+}
+
+// SaveAppSettings saves server-side interface preferences.
+func (s *Longform) SaveAppSettings(in AppSettings) AppSettings {
+	settings := s.store.SaveAppSettings(strings.TrimSpace(in.Language), strings.TrimSpace(in.ReaderChrome))
+	return AppSettings{Language: settings.Language, ReaderChrome: settings.ReaderChrome}
 }
 
 func clamp(v, lo, hi float64) float64 {

@@ -134,7 +134,7 @@ func Handler(st *store.Store) http.Handler {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "put_article",
-		Description: "Create or update a normalized article in the reading library. Blocks must preserve the original reading order and use paragraph, heading, quote, list, image, code, divider types.",
+		Description: "Create or update a normalized article in the reading library. Blocks must preserve the original reading order and use paragraph, heading, quote, list, image, audio, interactive, timeline, chart, code, divider types.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in putArticleInput) (*mcp.CallToolResult, any, error) {
 		blocks := agent.CleanBlocks(in.Blocks)
 		if strings.TrimSpace(in.Title) == "" {
@@ -280,7 +280,7 @@ Recommended import workflow:
 2. Choose one request and call claim_import_request.
 3. Inspect the URL with fetch_page. If the result is incomplete, JavaScript-dependent, or clearly not the article, use render_page.
 4. Read the content like a human editor. Remove navigation, ads, recommendations, comments, subscription boxes and controls. Preserve the original article faithfully.
-5. Build normalized blocks in reading order: paragraph, heading, quote, list, image, code, divider. Do not summarize instead of preserving the text.
+5. Build normalized blocks in reading order: paragraph, heading, quote, list, image, audio, interactive, timeline, chart, code, divider. Do not summarize instead of preserving the text. Use interactive/timeline/chart as simple readable stand-ins for source demos rather than trying to reproduce the original product exactly. Do not import long article-length audio; short illustrative clips may use audio blocks. Preserve section anchors in block.anchor when the source has stable ids. Inline links may be written as Markdown links in text/items; keep #fragment links for jumps inside the article.
 6. Call put_article with the request id in jobId.
 7. Call complete_import_request. If the page cannot be imported, call fail_import_request with a concise reason.
 

@@ -22,6 +22,8 @@ type Block struct {
 	Alt      string   `json:"alt,omitempty"`
 	Caption  string   `json:"caption,omitempty"`
 	Language string   `json:"language,omitempty"`
+	Variant  string   `json:"variant,omitempty"`
+	Anchor   string   `json:"anchor,omitempty"`
 }
 
 type Article struct {
@@ -71,10 +73,12 @@ type VocabularyItem struct {
 }
 
 type AISettings struct {
-	BaseURL string `json:"baseUrl"`
-	APIKey  string `json:"-"`
-	Model   string `json:"model"`
-	HasKey  bool   `json:"hasKey"`
+	BaseURL      string `json:"baseUrl"`
+	APIKey       string `json:"-"`
+	Model        string `json:"model"`
+	HasKey       bool   `json:"hasKey"`
+	Language     string `json:"language"`
+	ReaderChrome string `json:"readerChrome"`
 }
 
 type stateFile struct {
@@ -92,7 +96,7 @@ type Store struct {
 
 func Open(path string) (*Store, error) {
 	s := &Store{path: path}
-	s.data.Settings = AISettings{BaseURL: "https://api.openai.com/v1", Model: "gpt-4.1-mini"}
+	s.data.Settings = AISettings{BaseURL: "https://api.openai.com/v1", Model: "gpt-4.1-mini", Language: "en", ReaderChrome: "click"}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -257,6 +261,29 @@ func (s *Store) ListVocabulary() []VocabularyItem {
 func (s *Store) Settings() AISettings {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	v := s.data.Settings
+	v.HasKey = v.APIKey != ""
+	if v.Language != "zh" {
+		v.Language = "en"
+	}
+	if v.ReaderChrome != "move" {
+		v.ReaderChrome = "click"
+	}
+	return v
+}
+
+func (s *Store) SaveAppSettings(language, readerChrome string) AISettings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if language != "zh" {
+		language = "en"
+	}
+	if readerChrome != "move" {
+		readerChrome = "click"
+	}
+	s.data.Settings.Language = language
+	s.data.Settings.ReaderChrome = readerChrome
+	_ = s.saveLocked()
 	v := s.data.Settings
 	v.HasKey = v.APIKey != ""
 	return v

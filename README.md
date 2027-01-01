@@ -8,14 +8,16 @@ The app is MCP-first. The interface stores articles, reading progress, and a Wor
 
 - MyGo desktop shell with typed Go and TypeScript IPC
 - Browser fallback that uses the same React interface through HTTP APIs
-- Quiet article library with unread, reading, finished, and archived states
+- Quiet article library with a collapsible search control
+- Client-side paths for the library, progress, Words Book, settings, and individual articles
 - Gray-blue and night-blue dark modes with a bottom Liquid Glass navigation bar
 - Import queue for URLs created or claimed by external MCP agents
 - MCP tools for static fetching, browser rendering, article writes, and import completion
 - Reading view with automatic light and dark themes, paper and ink overrides, font size, width, and line spacing controls
 - Scroll progress sync and reading time tracking
 - Selection translation through an OpenAI-compatible chat API
-- Words Book for words, phrases, and sentences with source context
+- Words Book for words, phrases, and sentences with collapsible source context
+- Server-saved Chinese or English interface language and reader toolbar preference
 - Reading dashboard with article, word, time, and Words Book counts
 
 ## Run the MyGo app
@@ -105,7 +107,7 @@ Example client configuration:
 8. The agent calls `complete_import_request`.
 9. If the import cannot complete, the agent calls `fail_import_request` with the reason.
 
-Supported block types are `paragraph`, `heading`, `quote`, `list`, `image`, `code`, and `divider`.
+Supported block types are `paragraph`, `heading`, `quote`, `list`, `image`, `audio`, `interactive`, `timeline`, `chart`, `code`, and `divider`. Use the interactive types as simple readable stand-ins for source-site demos. Do not import long article-length audio; short illustrative clips can use `audio` blocks. Preserve stable section ids in `block.anchor`, and write links as Markdown links in text. `#fragment` links jump inside the article.
 
 ## Main MCP tools
 
@@ -125,7 +127,7 @@ Supported block types are `paragraph`, `heading`, `quote`, `list`, `image`, `cod
 
 ## Translation AI
 
-Selection translation uses an OpenAI-compatible chat completion endpoint. Configure it in the settings page or with these environment variables:
+Selection translation uses an OpenAI-compatible chat completion endpoint. English words and phrases are answered in a compact dictionary format such as `adj. 持续的；持久的`; longer passages receive only the Chinese translation. Configure it in the settings page or with these environment variables:
 
 ```bash
 OPENAI_BASE_URL=https://api.openai.com/v1
