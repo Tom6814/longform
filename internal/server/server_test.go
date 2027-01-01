@@ -61,4 +61,20 @@ func TestPasswordLoginFlow(t *testing.T) {
 	if authorized.Code != http.StatusOK {
 		t.Fatalf("authorized api status = %d", authorized.Code)
 	}
+
+	asset := httptest.NewRecorder()
+	handler.ServeHTTP(asset, httptest.NewRequest(http.MethodGet, "/assets/login.js", nil))
+	if asset.Code == http.StatusSeeOther {
+		t.Fatalf("login assets must be available before authentication")
+	}
+
+	jsonForm := url.Values{"password": {"test-password"}, "next": {"/words"}}
+	jsonLogin := httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(jsonForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	handler.ServeHTTP(jsonLogin, req)
+	if jsonLogin.Code != http.StatusOK || !strings.Contains(jsonLogin.Body.String(), "\"/words\"") {
+		t.Fatalf("json login = %d %s", jsonLogin.Code, jsonLogin.Body.String())
+	}
 }
