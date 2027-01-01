@@ -78,7 +78,7 @@ func (s *Server) authenticated(r *http.Request) bool {
 
 func (s *Server) requireLogin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.password == "" || s.authenticated(r) || r.URL.Path == "/login" || r.URL.Path == "/mcp" {
+		if s.password == "" || s.authenticated(r) || r.URL.Path == "/login" || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/assets/") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -100,10 +100,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		_ = r.ParseForm()
 		next = r.Form.Get("next")
+		if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
+			next = "/library"
+		}
 		if subtle.ConstantTimeCompare([]byte(r.Form.Get("password")), []byte(s.password)) == 1 {
-			if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
-				next = "/library"
-			}
 			http.SetCookie(w, &http.Cookie{
 				Name:     "longform_session",
 				Value:    s.session,
@@ -113,11 +113,28 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 				Secure:   os.Getenv("LONGFORM_SECURE_COOKIE") == "1",
 				MaxAge:   60 * 60 * 24 * 30,
 			})
-			http.Redirect(w, r, next, http.StatusSeeOther)
+			if strings.Contains(r.Header.Get("Accept"), "application/json") {
+				writeJSON(w, http.StatusOK, map[string]any{"ok": true, "next": next})
+			} else {
+				http.Redirect(w, r, next, http.StatusSeeOther)
+			}
+			return
+		}
+		if strings.Contains(r.Header.Get("Accept"), "application/json") {
+			writeError(w, http.StatusUnauthorized, "incorrect password")
 			return
 		}
 		message = "Incorrect password."
 		w.WriteHeader(http.StatusUnauthorized)
+	}
+	if r.Method == http.MethodGet {
+		loginHTML := filepath.Join(s.webDist, "login.html")
+		if s.webDist != "" {
+			if info, err := os.Stat(loginHTML); err == nil && !info.IsDir() {
+				http.ServeFile(w, r, loginHTML)
+				return
+			}
+		}
 	}
 	if next == "" {
 		next = "/library"
