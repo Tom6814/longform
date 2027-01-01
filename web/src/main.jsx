@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft, BookOpen, Bookmark, Check, Gauge, LibraryBig, Moon, NotebookPen, Search, Settings, SunMedium, Trash2, Type } from 'lucide-react'
+import { ArrowLeft, BookOpen, Bookmark, Check, Gauge, LibraryBig, Moon, NotebookPen, Search, Settings, SunMedium, Trash2, Type, X } from 'lucide-react'
 import { Button, Glass, Input, SegmentedControl, Slider, Switch, TabBar } from 'glisse'
 import 'glisse/styles.css'
 import '@fontsource-variable/inter'
@@ -533,7 +533,7 @@ function SelectionHelper({ article, refresh, children }) {
         ? range.commonAncestorContainer
         : range.commonAncestorContainer.parentElement
       const context = container?.textContent?.slice(0, 500) || ''
-      const width = Math.min(326, window.innerWidth - 28)
+      const width = Math.min(342, window.innerWidth - 28)
       const x = Math.min(Math.max(rect.left + rect.width / 2, width / 2 + 14), window.innerWidth - width / 2 - 14)
       const above = rect.top > 260
       const next = { text, context, x, y: above ? rect.top - 10 : rect.bottom + 10, placement: above ? 'above' : 'below', width }
@@ -557,13 +557,14 @@ function SelectionHelper({ article, refresh, children }) {
     {children}
     {sel && <Glass className={`selection-pop ${sel.placement}`} style={{ left: sel.x, top: sel.y, width: sel.width }} onMouseUp={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
       <div className="selection-pop-head">
-        <strong>{sel.text}</strong>
-        <button className="selection-close" aria-label={t('close')} onClick={() => setSel(null)}>×</button>
+        <span>Words Book</span>
+        <button className="selection-close" aria-label={t('close')} onClick={() => setSel(null)}><X size={14} strokeWidth={2.3}/></button>
       </div>
+      <strong className="selection-term">{sel.text}</strong>
       <textarea value={meaning} onChange={e => setMeaning(e.target.value)} placeholder={busy ? t('translatingPlaceholder') : t('meaningPlaceholder')} />
       <div className="selection-pop-footer">
         <span>{busy ? t('translating') : (note || t('editableMeaning'))}</span>
-        <Button size="sm" variant="filled" icon={<Bookmark size={14}/>} onClick={save}>{t('saveShort')}</Button>
+        <Button size="sm" tint icon={<Bookmark size={14}/>} onClick={save}>{t('saveShort')}</Button>
       </div>
     </Glass>}
   </div>
