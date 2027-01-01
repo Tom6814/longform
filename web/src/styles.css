@@ -511,6 +511,15 @@ button { border: 0; background: none; }
 .reader-panel label:first-child { margin-top: 0; }
 .reader-panel .lg-segmented { --lg-tab-width: 92px; }
 .reader-panel-actions { margin-top: 16px; display: flex; justify-content: flex-end; }
+.reader-switch-row {
+  margin-top: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--lg-muted);
+  font-size: 12px;
+  font-weight: 560;
+}
 .danger-zone {
   margin-top: 16px;
   padding-top: 12px;

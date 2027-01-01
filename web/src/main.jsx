@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft, BookOpen, Bookmark, Check, Gauge, LibraryBig, Moon, NotebookPen, Settings, SunMedium, Trash2, Type } from 'lucide-react'
-import { Button, Glass, Input, SegmentedControl, Slider, TabBar } from 'glisse'
+import { Button, Glass, Input, SegmentedControl, Slider, Switch, TabBar } from 'glisse'
 import 'glisse/styles.css'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/newsreader'
@@ -227,7 +227,10 @@ function Reader({ id, onBack, refresh, dark }) {
   const [article, setArticle] = useState(null)
   const [progress, setProgress] = useState(0)
   const [panelOpen, setPanelOpen] = useState(false)
-  const [prefs, setPrefs] = useState(() => JSON.parse(localStorage.getItem('reader-prefs-v2') || '{"theme":"auto","size":19,"width":700,"leading":1.82}'))
+  const [prefs, setPrefs] = useState(() => ({
+    theme: 'auto', size: 19, width: 700, leading: 1.82, showProgress: false,
+    ...JSON.parse(localStorage.getItem('reader-prefs-v2') || '{}')
+  }))
   const scrollRef = useRef(null)
   const lastSaved = useRef({ progress: 0, at: Date.now() })
   const hideChromeTimer = useRef(null)
@@ -298,7 +301,7 @@ function Reader({ id, onBack, refresh, dark }) {
   const readerTheme = prefs.theme === 'auto' ? (dark ? 'ink' : 'paper') : prefs.theme
   const style = { '--reader-size': `${prefs.size}px`, '--reader-width': `${prefs.width}px`, '--reader-leading': prefs.leading }
   return <div className={`reader-shell ${readerTheme}`} style={style} onMouseMove={showChrome} onTouchStart={showChrome}>
-    <div className="reader-top"><i style={{ width: pct(progress) }} /></div>
+    {prefs.showProgress && <div className="reader-top"><i style={{ width: pct(progress) }} /></div>}
     <header className={`reader-bar ${chromeVisible || panelOpen ? '' : 'is-hidden'}`}>
       <Button icon={<ArrowLeft size={17} />} aria-label="返回书库" onClick={onBack} />
       <div className="reader-actions">
@@ -312,6 +315,7 @@ function Reader({ id, onBack, refresh, dark }) {
       <label>字号 <b>{prefs.size}</b><Slider min={17} max={23} value={prefs.size} onValueChange={size => setPrefs({ ...prefs, size })} /></label>
       <label>宽度 <b>{prefs.width}</b><Slider min={620} max={820} step={10} value={prefs.width} onValueChange={width => setPrefs({ ...prefs, width })} /></label>
       <label>行距 <b>{prefs.leading.toFixed(2)}</b><Slider min={1.55} max={2.05} step={0.01} value={prefs.leading} onValueChange={leading => setPrefs({ ...prefs, leading })} /></label>
+      <div className="reader-switch-row"><span>顶部进度条</span><Switch checked={prefs.showProgress} onCheckedChange={showProgress => setPrefs({ ...prefs, showProgress })} aria-label="显示顶部进度条" /></div>
       <details className="danger-zone">
         <summary>危险操作</summary>
         <p>删除后会从书库和阅读进度中移除。</p>
