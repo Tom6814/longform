@@ -1,0 +1,13 @@
+{
+  "name": "longform",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "mygo dev",
+    "build": "mygo build",
+    "generate": "mygo generate"
+  },
+  "devDependencies": {
+    "mygo-cli": "1.0.0-beta.20"
+  }
+}

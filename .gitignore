@@ -1,7 +1,10 @@
 bin/
+build/
+node_modules/
 data/*.json
 data/*.tmp
 web/node_modules/
 web/dist/
+.mygo/
 .env
 .DS_Store

@@ -1,36 +1,60 @@
 # Longform
 
-Longform is a personal web app for long-form reading and English reading practice.
+Longform is a personal reading app for long-form articles and English reading practice.
 
-The app is MCP-first. The web app stores articles, reading progress, and vocabulary. External agents use the MCP endpoint to import articles. Longform does not run an internal article import agent loop.
+The app is MCP-first. The interface stores articles, reading progress, and a Words Book. External agents use the MCP endpoint to import articles. Longform does not run an internal article import agent loop.
 
 ## Features
 
+- MyGo desktop shell with typed Go and TypeScript IPC
+- Browser fallback that uses the same React interface through HTTP APIs
 - Article library with unread, reading, finished, and archived states
 - Import queue for URLs that wait for an external MCP agent
 - MCP tools for static fetching, browser rendering, article writes, and import completion
 - Reading view with paper and ink themes, font size, width, and line spacing controls
 - Scroll progress sync and reading time tracking
 - Selection translation through an OpenAI-compatible chat API
-- Vocabulary notebook with source context
-- Reading dashboard with article, word, time, and vocabulary counts
+- Words Book for words, phrases, and sentences with source context
+- Reading dashboard with article, word, time, and Words Book counts
 
-## Run locally
+## Run the MyGo app
 
-You need Go 1.25 or newer, Node.js 24 or newer, and Chrome or Chromium.
+You need Go 1.27.3 or newer and Node.js 24 or newer. On Linux you also need GTK 4.6 or newer and WebKitGTK 6.0.
+
+Debian or Ubuntu:
 
 ```bash
-cd web
+sudo apt-get install libgtk-4-1 libwebkitgtk-6.0-4
+```
+
+Install dependencies and build:
+
+```bash
 npm install
+npm install --prefix web
 npm run build
-cd ..
+```
+
+The packaged app is written to `build/linux-amd64` on Linux. For development with the Vite dev server:
+
+```bash
+npm run dev
+```
+
+The MyGo app also starts the HTTP API and MCP server. The default address is `:8080`; set `LONGFORM_ADDR` to change it.
+
+## Run the browser version
+
+```bash
+npm install --prefix web
+npm run build --prefix web
 go build -o bin/longform ./cmd/server
 LONGFORM_ADDR=:8080 ./bin/longform
 ```
 
 Open `http://localhost:8080`.
 
-Data is stored in `data/state.json` by default. Set `LONGFORM_DATA` to use another file.
+The standalone server stores data in `data/state.json` by default. Set `LONGFORM_DATA` to use another file. The MyGo app stores data in its user data directory unless `LONGFORM_DATA` is set.
 
 ## MCP endpoint
 
@@ -40,16 +64,16 @@ The streamable HTTP MCP endpoint is:
 /mcp
 ```
 
-If you run the server on localhost, the full endpoint is:
+If you run the app on localhost, the full endpoint is:
 
 ```text
 http://localhost:8080/mcp
 ```
 
-Set `LONGFORM_MCP_TOKEN` before you start the server to require a bearer token:
+Set `LONGFORM_MCP_TOKEN` before you start the app to require a bearer token:
 
 ```bash
-LONGFORM_MCP_TOKEN=secret-token ./bin/longform
+LONGFORM_MCP_TOKEN=secret-token ./build/linux-amd64/longform
 ```
 
 Example client configuration:
@@ -70,7 +94,7 @@ Example client configuration:
 
 ## Import workflow for agents
 
-1. The user adds a URL in the web app.
+1. The user adds a URL in the app.
 2. The agent calls `list_import_requests` with `status` set to `queued`.
 3. The agent calls `claim_import_request`.
 4. The agent calls `fetch_page` first.
@@ -100,7 +124,7 @@ Supported block types are `paragraph`, `heading`, `quote`, `list`, `image`, `cod
 
 ## Translation AI
 
-Selection translation uses an OpenAI-compatible chat completion endpoint. Configure it in the web app settings page or with these environment variables:
+Selection translation uses an OpenAI-compatible chat completion endpoint. Configure it in the settings page or with these environment variables:
 
 ```bash
 OPENAI_BASE_URL=https://api.openai.com/v1
