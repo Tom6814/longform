@@ -59,6 +59,8 @@ Open `http://localhost:8080`.
 
 The standalone server stores data in `data/state.json` by default. Set `LONGFORM_DATA` to use another file. The MyGo app stores data in its user data directory unless `LONGFORM_DATA` is set.
 
+For a public deployment, set `LONGFORM_PASSWORD` to enable the lightweight login page and cookie session. Set `LONGFORM_SECURE_COOKIE=1` when serving through HTTPS. If `LONGFORM_MCP_TOKEN` is not set, the same password is also required as the MCP bearer token.
+
 ## MCP endpoint
 
 The streamable HTTP MCP endpoint is:

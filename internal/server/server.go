@@ -1,8 +1,14 @@
 package server
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"html"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,10 +24,19 @@ type Server struct {
 	agent    *agent.Runner
 	webDist  string
 	apiCache map[string]any
+	password string
+	session  string
 }
 
 func New(st *store.Store, webDist string) *Server {
-	return &Server{store: st, agent: agent.NewRunner(st), webDist: webDist}
+	s := &Server{store: st, agent: agent.NewRunner(st), webDist: webDist, password: os.Getenv("LONGFORM_PASSWORD")}
+	if s.password != "" {
+		buf := make([]byte, 32)
+		if _, err := rand.Read(buf); err == nil {
+			s.session = hex.EncodeToString(buf)
+		}
+	}
+	return s
 }
 
 func (s *Server) Routes() http.Handler {
@@ -29,6 +44,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "time": time.Now()})
 	})
+	mux.HandleFunc("GET /login", s.login)
+	mux.HandleFunc("POST /login", s.login)
+	mux.HandleFunc("GET /logout", s.logout)
 	mux.HandleFunc("GET /api/library", s.listLibrary)
 	mux.HandleFunc("POST /api/import", s.startImport)
 	mux.HandleFunc("GET /api/jobs", s.listJobs)
@@ -47,8 +65,91 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/settings/app", s.putAppSettings)
 	mux.Handle("/mcp", mcpAuth(mcpserver.Handler(s.store)))
 	mux.HandleFunc("/", s.static)
-	return withHeaders(mux)
+	return withHeaders(s.requireLogin(mux))
 }
+
+func (s *Server) authenticated(r *http.Request) bool {
+	if s.password == "" {
+		return true
+	}
+	cookie, err := r.Cookie("longform_session")
+	return err == nil && s.session != "" && subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(s.session)) == 1
+}
+
+func (s *Server) requireLogin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.password == "" || s.authenticated(r) || r.URL.Path == "/login" || r.URL.Path == "/mcp" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			writeError(w, http.StatusUnauthorized, "login required")
+			return
+		}
+		http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+	})
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	if s.password == "" {
+		http.Redirect(w, r, "/library", http.StatusSeeOther)
+		return
+	}
+	next := r.URL.Query().Get("next")
+	message := ""
+	if r.Method == http.MethodPost {
+		_ = r.ParseForm()
+		next = r.Form.Get("next")
+		if subtle.ConstantTimeCompare([]byte(r.Form.Get("password")), []byte(s.password)) == 1 {
+			if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
+				next = "/library"
+			}
+			http.SetCookie(w, &http.Cookie{
+				Name:     "longform_session",
+				Value:    s.session,
+				Path:     "/",
+				HttpOnly: true,
+				SameSite: http.SameSiteLaxMode,
+				Secure:   os.Getenv("LONGFORM_SECURE_COOKIE") == "1",
+				MaxAge:   60 * 60 * 24 * 30,
+			})
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
+		message = "Incorrect password."
+		w.WriteHeader(http.StatusUnauthorized)
+	}
+	if next == "" {
+		next = "/library"
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = fmt.Fprintf(w, loginPage, html.EscapeString(message), html.EscapeString(next))
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{Name: "longform_session", Value: "", Path: "/", HttpOnly: true, MaxAge: -1})
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+const loginPage = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Longform</title>
+<style>
+:root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#17211e;background:#f4f7f4}
+body{min-height:100vh;margin:0;display:grid;place-items:center;background:radial-gradient(circle at 20%% 10%%,#dfeee8,transparent 34rem),#f4f7f4}
+form{width:min(320px,calc(100vw - 40px));padding:28px;border:1px solid rgb(23 33 30/.08);border-radius:24px;background:rgb(255 255 255/.68);box-shadow:0 18px 50px rgb(24 35 31/.1);backdrop-filter:blur(20px)}
+h1{margin:0 0 6px;font-family:Georgia,serif;font-size:28px;font-weight:500}
+p{margin:0 0 22px;color:#68756f;font-size:13px}.error{min-height:18px;margin:0 0 10px;color:#9b3f36;font-size:12px}
+input,button{width:100%%;box-sizing:border-box;border-radius:13px;font:inherit}input{margin:0 0 10px;padding:12px 13px;border:1px solid rgb(23 33 30/.12);background:rgb(255 255 255/.75);outline:none}input:focus{border-color:#488f81}button{padding:11px 13px;border:0;background:#245f55;color:white;cursor:pointer}
+</style>
+</head>
+<body><form method="post" action="/login">
+<h1>Longform</h1><p>Private reading library</p><div class="error">%s</div>
+<input type="hidden" name="next" value="%s"><input type="password" name="password" placeholder="Password" autocomplete="current-password" autofocus required><button type="submit">Continue</button>
+</form></body></html>`
 
 func withHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -60,6 +161,9 @@ func withHeaders(next http.Handler) http.Handler {
 
 func mcpAuth(next http.Handler) http.Handler {
 	token := os.Getenv("LONGFORM_MCP_TOKEN")
+	if token == "" {
+		token = os.Getenv("LONGFORM_PASSWORD")
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if token != "" && r.Header.Get("Authorization") != "Bearer "+token {
 			writeError(w, http.StatusUnauthorized, "invalid MCP bearer token")

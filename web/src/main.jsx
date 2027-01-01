@@ -344,6 +344,7 @@ function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
   const progressRef = useRef(0)
   const progressReady = useRef(false)
   const saveTimer = useRef(null)
+  const cancelRestoreRef = useRef(null)
   const hideChromeTimer = useRef(null)
   const [chromeVisible, setChromeVisible] = useState(true)
 
@@ -383,12 +384,31 @@ function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
   useEffect(() => { localStorage.setItem('reader-prefs-v2', JSON.stringify(prefs)) }, [prefs])
   useEffect(() => {
     if (!article || !scrollRef.current) return
-    const timer = setTimeout(() => {
-      const el = scrollRef.current
+    const el = scrollRef.current
+    let cancelled = false
+    let timer = null
+    const started = Date.now()
+    const cancelRestore = () => { cancelled = true }
+    cancelRestoreRef.current = cancelRestore
+    const restore = () => {
+      if (cancelled) return
       const max = el.scrollHeight - el.clientHeight
-      if (max > 100 && article.progress > 0.02 && article.progress < 0.98) el.scrollTop = max * article.progress
-    }, 120)
-    return () => clearTimeout(timer)
+      if (max > 100 && article.progress > 0.02 && article.progress < 0.98) {
+        const target = max * article.progress
+        if (Math.abs(el.scrollTop - target) > 24) el.scrollTop = target
+      }
+      if (Date.now() - started < 4200) timer = setTimeout(restore, 240)
+    }
+    el.addEventListener('wheel', cancelRestore, { passive: true })
+    el.addEventListener('touchmove', cancelRestore, { passive: true })
+    timer = setTimeout(restore, 90)
+    return () => {
+      cancelled = true
+      if (timer) clearTimeout(timer)
+      el.removeEventListener('wheel', cancelRestore)
+      el.removeEventListener('touchmove', cancelRestore)
+      cancelRestoreRef.current = null
+    }
   }, [article])
 
   const flushProgress = useCallback((beacon = false) => {
@@ -452,6 +472,7 @@ function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
     index,
   }] : [])
   const jumpToHeading = anchor => {
+    cancelRestoreRef.current?.()
     document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
   const readerTheme = prefs.theme === 'auto' ? (dark ? 'ink' : 'paper') : prefs.theme
@@ -461,10 +482,10 @@ function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
     : { onClick: showChrome }
   return <div className={`reader-shell ${readerTheme}`} style={style} {...chromeProps}>
     {prefs.showProgress && <div className="reader-top"><i style={{ width: pct(progress) }} /></div>}
+    {prefs.showProgress && <div className="reader-progress-float">{pct(progress)}</div>}
     <header className={`reader-bar ${chromeVisible || panelOpen ? '' : 'is-hidden'}`}>
       <Button icon={<ArrowLeft size={17} />} aria-label={t('backToLibrary')} onClick={onBack} />
       <div className="reader-actions">
-        {prefs.showProgress && <span className="reader-percent">{pct(progress)}</span>}
         <Button icon={<Type size={17} />} aria-label={t('readingSettings')} aria-pressed={panelOpen} onClick={() => setPanelOpen(!panelOpen)} />
         <Button icon={<Check size={17} />} aria-label={t('markFinished')} onClick={markFinished} />
       </div>

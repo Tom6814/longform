@@ -515,16 +515,30 @@ button { border: 0; background: none; }
   position: absolute;
   z-index: 30;
   inset: 0 0 auto;
-  height: 2px;
-  background: rgb(0 0 0 / 0.04);
+  height: 3px;
+  background: rgb(0 0 0 / 0.07);
 }
-.reader-shell.ink .reader-top { background: rgb(255 255 255 / 0.06); }
+.reader-shell.ink .reader-top { background: rgb(255 255 255 / 0.1); }
 .reader-top i {
   display: block;
   height: 100%;
   background: var(--accent);
   transition: width 160ms linear;
 }
+.reader-progress-float {
+  position: absolute;
+  z-index: 28;
+  right: 16px;
+  bottom: 16px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper-ink) 5%, transparent);
+  color: color-mix(in srgb, var(--paper-ink) 58%, transparent);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
 .reader-bar {
   position: absolute;
   z-index: 30;
