@@ -63,7 +63,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/settings/ai", s.putAISettings)
 	mux.HandleFunc("GET /api/settings/app", s.getAppSettings)
 	mux.HandleFunc("PUT /api/settings/app", s.putAppSettings)
-	mux.Handle("/mcp", mcpAuth(mcpserver.Handler(s.store)))
+	mcpTokenConfigured := os.Getenv("LONGFORM_MCP_TOKEN") != "" || os.Getenv("LONGFORM_PASSWORD") != ""
+	mux.Handle("/mcp", mcpAuth(mcpserver.Handler(s.store, mcpTokenConfigured)))
 	mux.HandleFunc("/", s.static)
 	return withHeaders(s.requireLogin(mux))
 }
