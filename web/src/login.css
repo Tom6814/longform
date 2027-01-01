@@ -80,17 +80,6 @@ button, input { font: inherit; }
   from { opacity: 0; transform: translateY(10px) scale(.985); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
-.login-mark {
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-  margin-bottom: 17px;
-  border: 1px solid color-mix(in srgb, var(--login-ink) 8%, transparent);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--login-ink) 4%, transparent);
-  color: var(--login-accent);
-}
 .login-card h1 {
   margin: 0;
   font-family: "Newsreader Variable", Georgia, serif;

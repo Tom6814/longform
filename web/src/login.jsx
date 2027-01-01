@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BookOpen, LockKeyhole } from 'lucide-react'
+import { LockKeyhole } from 'lucide-react'
 import { Button, Glass, Input } from 'glisse'
 import 'glisse/styles.css'
 import '@fontsource-variable/inter'
@@ -55,7 +55,6 @@ function Login() {
     <div className="login-aurora two" />
     <div className="login-aurora three" />
     <Glass className="login-card">
-      <div className="login-mark"><BookOpen size={19} strokeWidth={1.7} /></div>
       <h1>Longform</h1>
       <p className="login-subtitle">Private reading library</p>
       <form onSubmit={submit}>
