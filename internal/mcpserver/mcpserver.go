@@ -134,7 +134,7 @@ func Handler(st *store.Store) http.Handler {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "put_article",
-		Description: "Create or update a normalized article in the reading library. Blocks must preserve the original reading order and use paragraph, heading, quote, list, image, audio, interactive, timeline, chart, code, divider types.",
+		Description: "Create or update a normalized article in the reading library. Blocks must preserve the original reading order and use paragraph, heading, quote, list, image, audio, video, table, interactive, timeline, chart, code, divider types.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in putArticleInput) (*mcp.CallToolResult, any, error) {
 		blocks := agent.CleanBlocks(in.Blocks)
 		if strings.TrimSpace(in.Title) == "" {

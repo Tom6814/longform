@@ -14,16 +14,17 @@ import (
 )
 
 type Block struct {
-	Type     string   `json:"type"`
-	Text     string   `json:"text,omitempty"`
-	Level    int      `json:"level,omitempty"`
-	Items    []string `json:"items,omitempty"`
-	URL      string   `json:"url,omitempty"`
-	Alt      string   `json:"alt,omitempty"`
-	Caption  string   `json:"caption,omitempty"`
-	Language string   `json:"language,omitempty"`
-	Variant  string   `json:"variant,omitempty"`
-	Anchor   string   `json:"anchor,omitempty"`
+	Type     string     `json:"type"`
+	Text     string     `json:"text,omitempty"`
+	Level    int        `json:"level,omitempty"`
+	Items    []string   `json:"items,omitempty"`
+	Rows     [][]string `json:"rows,omitempty"`
+	URL      string     `json:"url,omitempty"`
+	Alt      string     `json:"alt,omitempty"`
+	Caption  string     `json:"caption,omitempty"`
+	Language string     `json:"language,omitempty"`
+	Variant  string     `json:"variant,omitempty"`
+	Anchor   string     `json:"anchor,omitempty"`
 }
 
 type Article struct {

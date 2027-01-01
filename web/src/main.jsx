@@ -623,9 +623,11 @@ function Block({ block, index }) {
       return <Tag id={block.anchor || `section-${index}`}>{inlineText(block.text)}</Tag>
     }
     case 'quote': return <blockquote id={block.anchor || undefined}>{inlineText(block.text)}</blockquote>
-    case 'list': return <ul id={block.anchor || undefined}>{block.items.map((x, i) => <li key={i}>{inlineText(x)}</li>)}</ul>
+    case 'list': return <ul id={block.anchor || undefined}>{(block.items || []).map((x, i) => <li key={i}>{inlineText(x)}</li>)}</ul>
     case 'image': return <figure><img src={block.url} alt={block.alt || ''} loading="lazy"/>{(block.caption || block.alt) && <figcaption>{block.caption || block.alt}</figcaption>}</figure>
     case 'audio': return <figure className="audio-block"><audio controls preload="none" src={block.url} /><figcaption>{block.caption || block.alt || t('audioClip')}</figcaption></figure>
+    case 'video': return <figure className="video-block"><video controls playsInline preload="metadata" src={block.url} poster={block.variant || undefined} /><figcaption>{block.caption || block.alt}</figcaption></figure>
+    case 'table': return <figure className="table-block"><div><table><tbody>{(block.rows || []).map((row, i) => <tr key={i}>{row.map((cell, j) => i === 0 ? <th key={j}>{inlineText(cell)}</th> : <td key={j}>{inlineText(cell)}</td>)}</tr>)}</tbody></table></div>{block.caption && <figcaption>{block.caption}</figcaption>}</figure>
     case 'interactive':
     case 'timeline':
     case 'chart': return <InteractiveBlock block={block} />
@@ -639,7 +641,7 @@ function InteractiveBlock({ block }) {
   const { t } = useI18n()
   const kind = block.type === 'timeline' ? t('timeline') : block.type === 'chart' ? t('chart') : t('interactiveDemo')
   if (block.type === 'chart') {
-    const rows = block.items.map(item => {
+    const rows = (block.items || []).map(item => {
       const [label, value, count] = item.split('|').map(x => x.trim())
       return { label: label || item, value: Number.parseFloat(value) || 0, count }
     }).filter(row => row.label)
@@ -659,13 +661,13 @@ function InteractiveBlock({ block }) {
   if (block.type === 'timeline') {
     return <section className="interactive-block timeline-block">
       <header><span>{kind}</span><strong>{block.text}</strong></header>
-      <ol>{block.items.map((item, i) => <li key={i}>{item}</li>)}</ol>
+      <ol>{(block.items || []).map((item, i) => <li key={i}>{item}</li>)}</ol>
       {block.caption && <p>{block.caption}</p>}
     </section>
   }
   return <details className="interactive-block">
     <summary><span>{kind}</span><strong>{block.text}</strong></summary>
-    {block.items.length > 0 && <ul>{block.items.map((item, i) => <li key={i}>{item}</li>)}</ul>}
+    {(block.items || []).length > 0 && <ul>{(block.items || []).map((item, i) => <li key={i}>{item}</li>)}</ul>}
     {block.caption && <p>{block.caption}</p>}
   </details>
 }

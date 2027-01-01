@@ -56,6 +56,7 @@ export interface Block {
   text?: string;
   level?: number;
   items?: string[];
+  rows?: string[][];
   url?: string;
   alt?: string;
   caption?: string;
