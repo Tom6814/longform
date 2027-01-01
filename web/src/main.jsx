@@ -305,7 +305,7 @@ function Reader({ id, onBack, refresh, dark }) {
     <header className={`reader-bar ${chromeVisible || panelOpen ? '' : 'is-hidden'}`}>
       <Button icon={<ArrowLeft size={17} />} aria-label="返回书库" onClick={onBack} />
       <div className="reader-actions">
-        <span className="reader-percent">{pct(progress)}</span>
+        {prefs.showProgress && <span className="reader-percent">{pct(progress)}</span>}
         <Button icon={<Type size={17} />} aria-label="阅读设置" aria-pressed={panelOpen} onClick={() => setPanelOpen(!panelOpen)} />
         <Button icon={<Check size={17} />} aria-label="标记读完" onClick={markFinished} />
       </div>
@@ -315,7 +315,7 @@ function Reader({ id, onBack, refresh, dark }) {
       <label>字号 <b>{prefs.size}</b><Slider min={17} max={23} value={prefs.size} onValueChange={size => setPrefs({ ...prefs, size })} /></label>
       <label>宽度 <b>{prefs.width}</b><Slider min={620} max={820} step={10} value={prefs.width} onValueChange={width => setPrefs({ ...prefs, width })} /></label>
       <label>行距 <b>{prefs.leading.toFixed(2)}</b><Slider min={1.55} max={2.05} step={0.01} value={prefs.leading} onValueChange={leading => setPrefs({ ...prefs, leading })} /></label>
-      <div className="reader-switch-row"><span>顶部进度条</span><Switch checked={prefs.showProgress} onCheckedChange={showProgress => setPrefs({ ...prefs, showProgress })} aria-label="显示顶部进度条" /></div>
+      <div className="reader-switch-row"><span>进度显示</span><Switch checked={prefs.showProgress} onCheckedChange={showProgress => setPrefs({ ...prefs, showProgress })} aria-label="显示阅读进度" /></div>
       <details className="danger-zone">
         <summary>危险操作</summary>
         <p>删除后会从书库和阅读进度中移除。</p>
