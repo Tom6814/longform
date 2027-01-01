@@ -51,7 +51,7 @@ function App() {
   const [stats, setStats] = useState(null)
   const [vocabulary, setVocabulary] = useState([])
   const [dark, setDark, palette, setPalette] = useDarkMode()
-  const [appSettings, setAppSettings] = useState({ language: 'en', readerChrome: 'click', readerToc: true })
+  const [appSettings, setAppSettings] = useState({ language: 'en', readerChrome: 'click', readerToc: true, readerTocSide: 'left' })
 
   const navigate = useCallback((nextView, nextArticleId = null, replace = false) => {
     const id = nextView === 'reader' ? nextArticleId : null
@@ -77,6 +77,7 @@ function App() {
       language: res.settings.language === 'zh' ? 'zh' : 'en',
       readerChrome: res.settings.readerChrome === 'move' ? 'move' : 'click',
       readerToc: res.settings.readerToc !== false,
+      readerTocSide: res.settings.readerTocSide === 'right' ? 'right' : 'left',
     })).catch(console.error)
   }, [])
 
@@ -98,6 +99,7 @@ function App() {
         language: res.settings.language === 'zh' ? 'zh' : 'en',
         readerChrome: res.settings.readerChrome === 'move' ? 'move' : 'click',
         readerToc: res.settings.readerToc !== false,
+      readerTocSide: res.settings.readerTocSide === 'right' ? 'right' : 'left',
       })
     } catch (e) { console.error(e) }
   }, [appSettings])
@@ -117,7 +119,7 @@ function App() {
   ]
 
   const content = view === 'reader'
-    ? <Reader id={articleId} dark={dark} readerChrome={appSettings.readerChrome} readerToc={appSettings.readerToc} onBack={() => { navigate('library'); refresh() }} refresh={refresh} />
+    ? <Reader id={articleId} dark={dark} readerChrome={appSettings.readerChrome} readerToc={appSettings.readerToc} readerTocSide={appSettings.readerTocSide} updateAppSettings={updateAppSettings} onBack={() => { navigate('library'); refresh() }} refresh={refresh} />
     : <div className="app-shell">
       <div className="ambient" aria-hidden="true" />
       <header className="app-chrome">
@@ -336,6 +338,10 @@ function SettingsView({ dark, setDark, palette, setPalette, appSettings, updateA
             <span>{t('articleToc')}</span>
             <Switch checked={appSettings.readerToc} onCheckedChange={readerToc => updateAppSettings({ readerToc })} aria-label={t('articleToc')} />
           </div>
+          <div className="setting-row">
+            <span>{t('tocSide')}</span>
+            <SegmentedControl value={appSettings.readerTocSide} onValueChange={readerTocSide => updateAppSettings({ readerTocSide })} items={[{ value: 'left', label: t('leftSide') }, { value: 'right', label: t('rightSide') }]} />
+          </div>
         </div>
       </section>
       <form className="settings-section" onSubmit={save}>
@@ -362,7 +368,10 @@ function SettingsView({ dark, setDark, palette, setPalette, appSettings, updateA
   "mcpServers": {
     "longform": {
       "type": "http",
-      "url": "${mcpUrl}"
+      "url": "${mcpUrl}",
+      "headers": {
+        "Authorization": "Bearer <login password>"
+      }
     }
   }
 }`}</pre>
@@ -372,11 +381,12 @@ function SettingsView({ dark, setDark, palette, setPalette, appSettings, updateA
   </section>
 }
 
-function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
+function Reader({ id, onBack, refresh, dark, readerChrome, readerToc, readerTocSide, updateAppSettings }) {
   const { t } = useI18n()
   const [article, setArticle] = useState(null)
   const [progress, setProgress] = useState(0)
   const [panelOpen, setPanelOpen] = useState(false)
+  const [activeAnchor, setActiveAnchor] = useState('')
   const [prefs, setPrefs] = useState(() => ({
     theme: 'auto', size: 19, width: 700, leading: 1.82, showProgress: false,
     ...JSON.parse(localStorage.getItem('reader-prefs-v2') || '{}')
@@ -387,6 +397,25 @@ function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
   const progressReady = useRef(false)
   const saveTimer = useRef(null)
   const cancelRestoreRef = useRef(null)
+  const tocEntries = useMemo(() => !article ? [] : article.blocks.flatMap((block, index) => block.type === 'heading' && block.text ? [{
+    anchor: block.anchor || `section-${index}`,
+    text: plainText(block.text),
+    level: Math.min(4, Math.max(1, block.level || 2)),
+    index,
+  }] : []), [article])
+  const updateActiveToc = useCallback(() => {
+    const el = scrollRef.current
+    if (!el || tocEntries.length === 0) return
+    const activationLine = el.getBoundingClientRect().top + 110
+    let current = tocEntries[0].anchor
+    for (const entry of tocEntries) {
+      const node = document.getElementById(entry.anchor)
+      if (!node) continue
+      if (node.getBoundingClientRect().top <= activationLine) current = entry.anchor
+      else break
+    }
+    setActiveAnchor(previous => previous === current ? previous : current)
+  }, [tocEntries])
   const hideChromeTimer = useRef(null)
   const [chromeVisible, setChromeVisible] = useState(true)
 
@@ -424,6 +453,11 @@ function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
     }).catch(console.error)
   }, [id])
   useEffect(() => { localStorage.setItem('reader-prefs-v2', JSON.stringify(prefs)) }, [prefs])
+  useEffect(() => {
+    updateActiveToc()
+    const timer = setTimeout(updateActiveToc, 650)
+    return () => clearTimeout(timer)
+  }, [updateActiveToc])
   useEffect(() => {
     if (!article || !scrollRef.current) return
     const el = scrollRef.current
@@ -494,6 +528,7 @@ function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
       progressRef.current = next
       setProgress(next)
     }
+    updateActiveToc()
   }
 
   async function markFinished() {
@@ -507,14 +542,9 @@ function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
   }
 
   if (!article) return <div className="reader-loading">{t('readerLoading')}</div>
-  const tocEntries = article.blocks.flatMap((block, index) => block.type === 'heading' && block.text ? [{
-    anchor: block.anchor || `section-${index}`,
-    text: plainText(block.text),
-    level: Math.min(4, Math.max(1, block.level || 2)),
-    index,
-  }] : [])
   const jumpToHeading = anchor => {
     cancelRestoreRef.current?.()
+    setActiveAnchor(anchor)
     document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
   const readerTheme = prefs.theme === 'auto' ? (dark ? 'ink' : 'paper') : prefs.theme
@@ -538,16 +568,17 @@ function Reader({ id, onBack, refresh, dark, readerChrome, readerToc }) {
       <label>{t('width')} <b>{prefs.width}</b><Slider min={620} max={820} step={10} value={prefs.width} onValueChange={width => setPrefs({ ...prefs, width })} /></label>
       <label>{t('leading')} <b>{prefs.leading.toFixed(2)}</b><Slider min={1.55} max={2.05} step={0.01} value={prefs.leading} onValueChange={leading => setPrefs({ ...prefs, leading })} /></label>
       <div className="reader-switch-row"><span>{t('progressDisplay')}</span><Switch checked={prefs.showProgress} onCheckedChange={showProgress => setPrefs({ ...prefs, showProgress })} aria-label={t('showReadingProgress')} /></div>
+      <div className="reader-switch-row"><span>{t('articleToc')}</span><Switch checked={readerToc} onCheckedChange={readerToc => updateAppSettings({ readerToc })} aria-label={t('articleToc')} /></div>
       <details className="danger-zone">
         <summary>{t('dangerZone')}</summary>
         <p>{t('deleteWarning')}</p>
         <Button size="sm" icon={<Trash2 size={14} />} destructive onClick={remove}>{t('deleteArticle')}</Button>
       </details>
     </Glass>}
-    {readerToc && tocEntries.length > 1 && <Glass className="reader-toc" aria-label={t('tableOfContents')}>
+    {readerToc && tocEntries.length > 1 && <aside className={`reader-toc toc-${readerTocSide}`} aria-label={t('tableOfContents')}>
       <span>{t('tableOfContents')}</span>
-      <div>{tocEntries.map(entry => <button key={`${entry.anchor}-${entry.index}`} className={`toc-level-${entry.level}`} onClick={() => jumpToHeading(entry.anchor)}>{entry.text}</button>)}</div>
-    </Glass>}
+      <div>{tocEntries.map(entry => <button key={`${entry.anchor}-${entry.index}`} className={`toc-level-${entry.level} ${entry.anchor === activeAnchor ? 'is-active' : ''}`} onClick={() => jumpToHeading(entry.anchor)}>{entry.text}</button>)}</div>
+    </aside>}
     <div className="reader-scroll" ref={scrollRef} onScroll={onScroll}>
       <article className="reader-content">
         <SelectionHelper article={article} refresh={refresh}>
@@ -592,9 +623,11 @@ function Block({ block, index }) {
       return <Tag id={block.anchor || `section-${index}`}>{inlineText(block.text)}</Tag>
     }
     case 'quote': return <blockquote id={block.anchor || undefined}>{inlineText(block.text)}</blockquote>
-    case 'list': return <ul id={block.anchor || undefined}>{block.items.map((x, i) => <li key={i}>{inlineText(x)}</li>)}</ul>
+    case 'list': return <ul id={block.anchor || undefined}>{(block.items || []).map((x, i) => <li key={i}>{inlineText(x)}</li>)}</ul>
     case 'image': return <figure><img src={block.url} alt={block.alt || ''} loading="lazy"/>{(block.caption || block.alt) && <figcaption>{block.caption || block.alt}</figcaption>}</figure>
     case 'audio': return <figure className="audio-block"><audio controls preload="none" src={block.url} /><figcaption>{block.caption || block.alt || t('audioClip')}</figcaption></figure>
+    case 'video': return <figure className="video-block"><video controls playsInline preload="metadata" src={block.url} poster={block.variant || undefined} /><figcaption>{block.caption || block.alt}</figcaption></figure>
+    case 'table': return <figure className="table-block"><div><table><tbody>{(block.rows || []).map((row, i) => <tr key={i}>{row.map((cell, j) => i === 0 ? <th key={j}>{inlineText(cell)}</th> : <td key={j}>{inlineText(cell)}</td>)}</tr>)}</tbody></table></div>{block.caption && <figcaption>{block.caption}</figcaption>}</figure>
     case 'interactive':
     case 'timeline':
     case 'chart': return <InteractiveBlock block={block} />
@@ -608,7 +641,7 @@ function InteractiveBlock({ block }) {
   const { t } = useI18n()
   const kind = block.type === 'timeline' ? t('timeline') : block.type === 'chart' ? t('chart') : t('interactiveDemo')
   if (block.type === 'chart') {
-    const rows = block.items.map(item => {
+    const rows = (block.items || []).map(item => {
       const [label, value, count] = item.split('|').map(x => x.trim())
       return { label: label || item, value: Number.parseFloat(value) || 0, count }
     }).filter(row => row.label)
@@ -628,13 +661,13 @@ function InteractiveBlock({ block }) {
   if (block.type === 'timeline') {
     return <section className="interactive-block timeline-block">
       <header><span>{kind}</span><strong>{block.text}</strong></header>
-      <ol>{block.items.map((item, i) => <li key={i}>{item}</li>)}</ol>
+      <ol>{(block.items || []).map((item, i) => <li key={i}>{item}</li>)}</ol>
       {block.caption && <p>{block.caption}</p>}
     </section>
   }
   return <details className="interactive-block">
     <summary><span>{kind}</span><strong>{block.text}</strong></summary>
-    {block.items.length > 0 && <ul>{block.items.map((item, i) => <li key={i}>{item}</li>)}</ul>}
+    {(block.items || []).length > 0 && <ul>{(block.items || []).map((item, i) => <li key={i}>{item}</li>)}</ul>}
     {block.caption && <p>{block.caption}</p>}
   </details>
 }

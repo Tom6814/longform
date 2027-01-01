@@ -14,16 +14,17 @@ import (
 )
 
 type Block struct {
-	Type     string   `json:"type"`
-	Text     string   `json:"text,omitempty"`
-	Level    int      `json:"level,omitempty"`
-	Items    []string `json:"items,omitempty"`
-	URL      string   `json:"url,omitempty"`
-	Alt      string   `json:"alt,omitempty"`
-	Caption  string   `json:"caption,omitempty"`
-	Language string   `json:"language,omitempty"`
-	Variant  string   `json:"variant,omitempty"`
-	Anchor   string   `json:"anchor,omitempty"`
+	Type     string     `json:"type"`
+	Text     string     `json:"text,omitempty"`
+	Level    int        `json:"level,omitempty"`
+	Items    []string   `json:"items,omitempty"`
+	Rows     [][]string `json:"rows,omitempty"`
+	URL      string     `json:"url,omitempty"`
+	Alt      string     `json:"alt,omitempty"`
+	Caption  string     `json:"caption,omitempty"`
+	Language string     `json:"language,omitempty"`
+	Variant  string     `json:"variant,omitempty"`
+	Anchor   string     `json:"anchor,omitempty"`
 }
 
 type Article struct {
@@ -73,13 +74,14 @@ type VocabularyItem struct {
 }
 
 type AISettings struct {
-	BaseURL      string `json:"baseUrl"`
-	APIKey       string `json:"apiKey,omitempty"`
-	Model        string `json:"model"`
-	HasKey       bool   `json:"hasKey"`
-	Language     string `json:"language"`
-	ReaderChrome string `json:"readerChrome"`
-	ReaderToc    bool   `json:"readerToc"`
+	BaseURL       string `json:"baseUrl"`
+	APIKey        string `json:"apiKey,omitempty"`
+	Model         string `json:"model"`
+	HasKey        bool   `json:"hasKey"`
+	Language      string `json:"language"`
+	ReaderChrome  string `json:"readerChrome"`
+	ReaderToc     bool   `json:"readerToc"`
+	ReaderTocSide string `json:"readerTocSide"`
 }
 
 type stateFile struct {
@@ -97,7 +99,7 @@ type Store struct {
 
 func Open(path string) (*Store, error) {
 	s := &Store{path: path}
-	s.data.Settings = AISettings{BaseURL: "https://api.openai.com/v1", Model: "gpt-4.1-mini", Language: "en", ReaderChrome: "click", ReaderToc: true}
+	s.data.Settings = AISettings{BaseURL: "https://api.openai.com/v1", Model: "gpt-4.1-mini", Language: "en", ReaderChrome: "click", ReaderToc: true, ReaderTocSide: "left"}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -270,10 +272,13 @@ func (s *Store) Settings() AISettings {
 	if v.ReaderChrome != "move" {
 		v.ReaderChrome = "click"
 	}
+	if v.ReaderTocSide != "right" {
+		v.ReaderTocSide = "left"
+	}
 	return v
 }
 
-func (s *Store) SaveAppSettings(language, readerChrome string, readerToc bool) AISettings {
+func (s *Store) SaveAppSettings(language, readerChrome string, readerToc bool, readerTocSide string) AISettings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if language != "zh" {
@@ -282,9 +287,13 @@ func (s *Store) SaveAppSettings(language, readerChrome string, readerToc bool) A
 	if readerChrome != "move" {
 		readerChrome = "click"
 	}
+	if readerTocSide != "right" {
+		readerTocSide = "left"
+	}
 	s.data.Settings.Language = language
 	s.data.Settings.ReaderChrome = readerChrome
 	s.data.Settings.ReaderToc = readerToc
+	s.data.Settings.ReaderTocSide = readerTocSide
 	_ = s.saveLocked()
 	v := s.data.Settings
 	v.HasKey = v.APIKey != ""

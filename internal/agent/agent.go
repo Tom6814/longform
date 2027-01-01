@@ -254,12 +254,27 @@ func CleanBlocks(in []store.Block) []store.Block {
 				b.Items = items
 				out = append(out, b)
 			}
-		case "image", "audio":
+		case "image", "audio", "video":
 			if b.URL != "" {
 				out = append(out, b)
 			}
 		case "interactive", "timeline", "chart":
 			if b.Text != "" || len(b.Items) > 0 {
+				out = append(out, b)
+			}
+		case "table":
+			rows := make([][]string, 0, len(b.Rows))
+			for _, row := range b.Rows {
+				cleanRow := make([]string, 0, len(row))
+				for _, cell := range row {
+					cleanRow = append(cleanRow, strings.TrimSpace(cell))
+				}
+				if len(cleanRow) > 0 {
+					rows = append(rows, cleanRow)
+				}
+			}
+			if len(rows) > 0 {
+				b.Rows = rows
 				out = append(out, b)
 			}
 		}
@@ -271,6 +286,9 @@ func CountWords(blocks []store.Block) int {
 	count := 0
 	for _, b := range blocks {
 		text := b.Text + " " + strings.Join(b.Items, " ")
+		for _, row := range b.Rows {
+			text += " " + strings.Join(row, " ")
+		}
 		count += len(strings.Fields(text))
 		for _, r := range text {
 			if r >= 0x3400 && r <= 0x9fff {
