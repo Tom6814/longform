@@ -6,6 +6,7 @@ import { bind } from "mygo-runtime";
 
 export interface AISettings {
   baseUrl: string;
+  apiKey?: string;
   model: string;
   hasKey: boolean;
   language: string;

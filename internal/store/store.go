@@ -74,7 +74,7 @@ type VocabularyItem struct {
 
 type AISettings struct {
 	BaseURL      string `json:"baseUrl"`
-	APIKey       string `json:"-"`
+	APIKey       string `json:"apiKey,omitempty"`
 	Model        string `json:"model"`
 	HasKey       bool   `json:"hasKey"`
 	Language     string `json:"language"`

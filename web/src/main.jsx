@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft, BookOpen, Bookmark, Check, Gauge, LibraryBig, Moon, NotebookPen, Search, Settings, SunMedium, Trash2, Type, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, Bookmark, Check, Gauge, LibraryBig, Moon, NotebookPen, Plus, Search, Settings, SunMedium, Trash2, Type, X } from 'lucide-react'
 import { Button, Glass, Input, SegmentedControl, Slider, Switch, TabBar } from 'glisse'
 import 'glisse/styles.css'
 import '@fontsource-variable/inter'
@@ -129,7 +129,7 @@ function App() {
       <main className="app-screen">
         {view === 'library' && <LibraryView articles={articles} openArticle={openArticle} />}
         {view === 'dashboard' && <Dashboard stats={stats} articles={articles} openArticle={openArticle} />}
-        {view === 'vocabulary' && <VocabularyView vocabulary={vocabulary} articles={articles} />}
+        {view === 'vocabulary' && <VocabularyView vocabulary={vocabulary} articles={articles} refresh={refresh} />}
         {view === 'settings' && <SettingsView dark={dark} setDark={setDark} palette={palette} setPalette={setPalette} appSettings={appSettings} updateAppSettings={updateAppSettings} />}
       </main>
       <nav className="bottom-dock" aria-label={t('mainNavigation')}>
@@ -227,9 +227,42 @@ function Metric({ label, value }) {
   return <div className="metric"><b>{value}</b><span>{label}</span></div>
 }
 
-function VocabularyView({ vocabulary, articles }) {
+function VocabularyView({ vocabulary, articles, refresh }) {
   const { t, locale } = useI18n()
   const articleMap = useMemo(() => Object.fromEntries(articles.map(a => [a.id, a.title])), [articles])
+  const [term, setTerm] = useState('')
+  const [draft, setDraft] = useState('')
+  const [meaning, setMeaning] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+
+  async function lookup(e) {
+    e?.preventDefault()
+    const text = term.trim()
+    if (!text || busy) return
+    setDraft(text)
+    setMeaning('')
+    setNote('')
+    setBusy(true)
+    try {
+      const res = await translateText({ text, context: text })
+      setMeaning(res.meaning)
+    } catch {
+      setNote(t('manualTranslation'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveDraft() {
+    await addVocabulary({ term: draft, meaning: meaning.trim(), context: '', articleId: '' })
+    setTerm('')
+    setDraft('')
+    setMeaning('')
+    setNote('')
+    refresh()
+  }
+
   return <section className="view vocab-view">
     <header className="view-head">
       <div>
@@ -237,6 +270,15 @@ function VocabularyView({ vocabulary, articles }) {
         <p>{vocabulary.length ? t('wordsCount', { count: vocabulary.length }) : t('wordsEmptyMeta')}</p>
       </div>
     </header>
+    <form className="word-add" onSubmit={lookup}>
+      <Input value={term} onValueChange={setTerm} icon={<Plus size={15} />} placeholder={t('addWordPlaceholder')} clearable />
+      <Button size="sm" type="submit" loading={busy}>{t('lookupWord')}</Button>
+    </form>
+    {draft && <Glass className="word-draft">
+      <strong>{draft}</strong>
+      <textarea value={meaning} onChange={e => setMeaning(e.target.value)} placeholder={busy ? t('translatingPlaceholder') : t('meaningPlaceholder')} />
+      <div><span>{busy ? t('translating') : (note || t('editableMeaning'))}</span><Button size="sm" tint icon={<Bookmark size={14}/>} disabled={busy || !meaning.trim()} onClick={saveDraft}>{t('saveShort')}</Button></div>
+    </Glass>}
     {vocabulary.length === 0 ? <Glass className="empty-glass"><NotebookPen size={24} strokeWidth={1.6}/><h2>{t('emptyWordsTitle')}</h2><p>{t('emptyWordsBody')}</p></Glass> : <div className="words-list">
       {vocabulary.map(v => <article className="word-entry" key={v.id}>
         <h2>{v.term}</h2>
@@ -304,7 +346,7 @@ function SettingsView({ dark, setDark, palette, setPalette, appSettings, updateA
         <div className="settings-fields">
           <label>Base URL<Input value={settings.baseUrl || ''} onValueChange={v => setSettings({ ...settings, baseUrl: v })} placeholder="https://api.openai.com/v1" /></label>
           <label>Model<Input value={settings.model || ''} onValueChange={v => setSettings({ ...settings, model: v })} placeholder="gpt-4.1-mini" /></label>
-          <label>API Key<Input type="password" value={apiKey} onValueChange={setApiKey} placeholder={settings.hasKey ? t('configuredKey') : 'sk-...'} /></label>
+          <label>API Key<Input type="password" value={apiKey} onValueChange={setApiKey} placeholder={settings.hasKey ? t('configuredKey') : 'sk-...'} />{settings.hasKey && <small>{t('keyPersisted')}</small>}</label>
         </div>
         <div className="form-actions"><Button variant="filled" type="submit">{t('save')}</Button>{message && <span>{message}</span>}</div>
       </form>
