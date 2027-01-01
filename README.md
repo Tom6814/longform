@@ -127,7 +127,7 @@ Supported block types are `paragraph`, `heading`, `quote`, `list`, `image`, `aud
 
 ## Translation AI
 
-Selection translation uses an OpenAI-compatible chat completion endpoint. English words and phrases are answered in a compact dictionary format such as `adj. 持续的；持久的`; longer passages receive only the Chinese translation. Configure it in the settings page or with these environment variables:
+Selection translation uses an OpenAI-compatible chat completion endpoint. English words and phrases are answered in a compact dictionary format such as `adj. 持续的；持久的`, with multiple parts of speech on separate lines; longer passages receive only the Chinese translation. Configure it in the settings page or with these environment variables:
 
 ```bash
 OPENAI_BASE_URL=https://api.openai.com/v1

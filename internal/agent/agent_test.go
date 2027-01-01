@@ -68,7 +68,7 @@ func TestTranslateUsesCompactDictionaryPrompt(t *testing.T) {
 	if len(payload.Messages) != 2 || payload.Messages[0].Role != "system" || payload.Messages[1].Role != "user" {
 		t.Fatalf("messages = %#v", payload.Messages)
 	}
-	if !strings.Contains(payload.Messages[0].Content, "adj. 持续的；持久的") || !strings.Contains(payload.Messages[0].Content, "不要输出原文") {
+	if !strings.Contains(payload.Messages[0].Content, "adj. 持续的；持久的") || !strings.Contains(payload.Messages[0].Content, "每个词性单独输出一行") || !strings.Contains(payload.Messages[0].Content, "不要输出原文") {
 		t.Fatalf("system prompt does not require compact output: %q", payload.Messages[0].Content)
 	}
 }
